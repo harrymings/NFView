@@ -4,6 +4,7 @@ import base64
 import queue
 import io
 import ctypes
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 import json
 import subprocess
@@ -18,7 +19,7 @@ from PIL import Image, ImageTk
 
 from nfview.resources import APP_ICON_ICO, APP_ICON_PNG, APP_NAME, CONFIG_FILENAME
 from nfview.models import ImageScore
-from nfview.platform import configure_display, open_in_photoshop, native_menu_is_active
+from nfview.platform import configure_display, enable_dark_titlebar, open_in_photoshop, native_menu_is_active, reveal_in_explorer
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.scanning import folder_signature
 from nfview.stacking import stack_images
@@ -42,6 +43,7 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.mode = mode
         self.reference_path = reference_path
         self.results: list[ImageScore] = []
+        self.scan_indices = None
         self.cutoff = float("inf")
         self.settings = {}
         try:
@@ -49,6 +51,7 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         except (OSError, ValueError):
             pass
         self.favourites=set()
+        self.rejected=set()
         self.locked_photos=set()
         self.custom_lists={}
         self.compare_image=None
@@ -65,8 +68,39 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         if self.mouse_settings.get("double_click")=="50% zoom":
             self.mouse_settings["double_click"]="Zoom in"
         self.editor_path=str(self.settings.get("editor_path",""))
+        self.af_color=str(self.settings.get("af_color","#e6b94c"))
+        self.peaking_color=str(self.settings.get("peaking_color","#e6b94c"))
+        try:
+            self.grid_cols=max(2,min(20,int(self.settings.get("grid_cols",3))))
+        except (TypeError,ValueError):
+            self.grid_cols=3
+        try:
+            self.grid_rows=max(2,min(20,int(self.settings.get("grid_rows",3))))
+        except (TypeError,ValueError):
+            self.grid_rows=3
+        try:
+            self.grid_width=max(1,min(4,int(self.settings.get("grid_width",1))))
+        except (TypeError,ValueError):
+            self.grid_width=1
+        self.grid_color=str(self.settings.get("grid_color","#d4d4d4"))
+        raw_guides=self.settings.get("custom_guides",[])
+        self.custom_guides=[
+            {
+                "x":float(g.get("x",50.0)),
+                "y":float(g.get("y",50.0)),
+                "angle":float(g.get("angle",0.0)),
+                "color":str(g.get("color","#38b6ff")),
+            }
+            for g in (raw_guides if isinstance(raw_guides,list) else [])
+            if isinstance(g,dict)
+        ]
+        self.custom_date_range=None
+        self.custom_time_range=None
+        self._last_date_filter="All dates"
+        self._last_time_filter="Any time"
         self.details_visible=True
         self.details_width=max(220,int(self.settings.get("details_width",300)))
+        self.filmstrip_width=max(210,min(720,int(self.settings.get("filmstrip_width",222))))
         self.filmstrip_visible=self.settings.get("filmstrip_visible",True)
         self.hold_view=None
         self.events = queue.Queue()
@@ -87,7 +121,9 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.focus_boxes=[]
         self.focus_note="Select a photo to see recorded autofocus points."
         self.thumb_pool = ThreadPoolExecutor(max_workers=2)
-        self.preview_pool = ThreadPoolExecutor(max_workers=1)
+        self.preview_pool = ThreadPoolExecutor(max_workers=2)
+        self.full_preview_cache: OrderedDict[tuple[Path, int, int], tuple] = OrderedDict()
+        self.full_preview_inflight: set[tuple[Path, int, int]] = set()
         configure_display()
         self.root = tk.Tk()
         self.display_scale = max(1.0, self.root.winfo_fpixels("1i") / 96.0)
@@ -123,6 +159,8 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.card_widgets: dict[Path, ThumbnailCard] = {}
         self.focused_only = tk.BooleanVar(value=False)
         self.show_focus=tk.BooleanVar(value=False)
+        self.show_peaking=tk.BooleanVar(value=False)
+        self.show_clipping=tk.BooleanVar(value=False)
         self.view_var=tk.StringVar(value="photo")
         self.mode_var = tk.StringVar(value=mode)
         self.filter_text = tk.StringVar(value="Stackable Only" if mode == "stacking" else "Focused Only")
@@ -132,6 +170,8 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.scan_button: ttk.Button
         self.progress = ttk.Progressbar(self.root, mode="determinate", maximum=1)
         self._build_ui()
+        enable_dark_titlebar(self.root)
+        self.root.after(60, lambda: enable_dark_titlebar(self.root))
         self.root.after(20, self._poll)
         self.root.after(100, self._scan)
         self._setup_drop()
@@ -198,9 +238,10 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
             return
         dialog=tk.Toplevel(self.root)
         dialog.title("Copy recommended photos")
-        dialog.configure(bg="#1b1e20")
+        dialog.configure(bg="#1e1e1e")
         dialog.transient(self.root)
         dialog.resizable(False,False)
+        enable_dark_titlebar(dialog)
         body=ttk.Frame(dialog,padding=20)
         body.pack(fill="both",expand=True)
         count=sum(not r.error and r.score>=self.cutoff for r in self.results)
@@ -337,15 +378,40 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         except OSError as error:
             messagebox.showerror("Could not open image", str(error))
 
+    def _reveal_current(self) -> None:
+        if self.current is None:
+            messagebox.showinfo("Show in Explorer", "Select an image first.", parent=self.root)
+            return
+        try:
+            reveal_in_explorer(self.current.path)
+        except OSError as error:
+            messagebox.showerror("Could not open Explorer", str(error), parent=self.root)
+
     def _update_info_view(self):
         view=self.info_view
-        view.configure(state="normal",spacing1=5,spacing3=5)
-        view.tag_configure("filename",font=("Segoe UI",12,"bold"),spacing3=14)
-        view.tag_configure("label",foreground="#afb4b5")
-        view.tag_configure("note",foreground="#afb4b5",spacing1=12)
+        view.configure(state="normal",spacing1=4,spacing3=4)
+        view.tag_configure("filename",font=("Segoe UI",11,"bold"),foreground="#f0f0f0",spacing3=4)
+        view.tag_configure("exposure",font=("Segoe UI",9,"bold"),foreground="#8cbcf8",spacing3=8)
+        view.tag_configure("label",foreground="#8f8f8f")
+        view.tag_configure("value",foreground="#dcdcdc")
+        view.tag_configure("rec_ok",foreground="#8fd6a4",font=("Segoe UI",9,"bold"))
+        view.tag_configure("rec_warn",foreground="#9e9e9e")
+        view.tag_configure("note",foreground="#9c9c9c",spacing1=10)
         view.delete("1.0","end")
-        for line in self.info_text.get().splitlines():
-            if not line.strip():continue
+
+        lines=[ln for ln in self.info_text.get().splitlines() if ln.strip()]
+        exp_map={}
+        for ln in lines:
+            k,sep,v=ln.partition(": ")
+            if sep:
+                if k in ("Focal Length","Aperture","Shutter Speed","ISO"):
+                    exp_map[k]=v.strip()
+        exp_parts=[exp_map[k] for k in ("Focal Length","Aperture","Shutter Speed") if k in exp_map]
+        if "ISO" in exp_map:
+            exp_parts.append(f"ISO {exp_map['ISO']}")
+        exposure_inserted=False
+
+        for line in lines:
             label,separator,value=line.partition(": ")
             if separator:
                 label={"Image DateTime":"Captured","Shutter Speed":"Shutter","Focal Length":"Focal length","Recommendation":"Review","Sharpness score":"Sharpness","Dimensions":"Resolution"}.get(label,label)
@@ -353,9 +419,14 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
                     view.insert("end",line+"\n","note")
                 else:
                     view.insert("end",label+"  ","label")
-                    view.insert("end",value+"\n")
+                    vtag="rec_ok" if (label=="Review" and value.strip()=="Recommended") else ("rec_warn" if label=="Review" else "value")
+                    view.insert("end",value+"\n",vtag)
             else:
-                view.insert("end",line+"\n","filename" if self.current and line==self.current.path.name else "note")
+                is_name=bool(self.current and line==self.current.path.name)
+                view.insert("end",line+"\n","filename" if is_name else "note")
+                if is_name and exp_parts and not exposure_inserted:
+                    view.insert("end","  ·  ".join(exp_parts)+"\n","exposure")
+                    exposure_inserted=True
         view.configure(state="disabled")
 
     @staticmethod
@@ -372,9 +443,30 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         recommended=sum(not r.error and r.score>=self.cutoff for r in self.results)
         self.photoshop_button.configure(text=(Path(self.editor_path).stem[:22] if self.editor_path else "Photoshop"))
         self.copy_button_text.set(f"Copy {recommended} photos…" if recommended else "Copy photos…")
-        self.count_text.set(f"{recommended} recommended of {len(self.results)}" if self.results else "Open a folder to start")
-        for widget,enabled in ((self.copy_button,not self.busy and recommended>0),(self.photoshop_button,self.current is not None),(self.open_button,not self.busy),(self.scan_button,not self.busy),(self.keep_entry,not self.busy),(self.filter_button,not self.busy)):
+        if self.scan_indices is not None:
+            self.count_text.set(f"{len(self.results)} photos · ranking…")
+        elif self.results:
+            shown = len(getattr(self, "browser_items", self.results))
+            if shown < len(self.results):
+                self.count_text.set(f"{shown} of {len(self.results)} shown · {recommended} rec")
+            else:
+                self.count_text.set(f"{recommended} rec of {len(self.results)}")
+        else:
+            self.count_text.set("Open a folder to start")
+        if hasattr(self, "keep_slider"):
+            self.keep_slider.set_enabled(not self.busy)
+        controls = [(self.copy_button,not self.busy and recommended>0),(self.photoshop_button,self.current is not None),(self.open_button,not self.busy),(self.scan_button,not self.busy),(self.keep_entry,not self.busy)]
+        if hasattr(self,"explorer_button"):
+            controls.append((self.explorer_button,self.current is not None))
+        for widget,enabled in controls:
             widget.state(["!disabled"] if enabled else ["disabled"])
+        if hasattr(self,"collection_picker"):
+            self.collection_picker.state(["!disabled"] if not self.busy else ["disabled"])
+        for picker in ("date_picker","time_picker"):
+            if hasattr(self,picker):
+                getattr(self,picker).state(["!disabled"] if not self.busy else ["disabled"])
+        if hasattr(self,"order_button"):
+            self.order_button.configure(text="↓ Desc" if self.sort_order.get()=="Descending" else "↑ Asc")
         self.cancel_button.state(["!disabled"] if self.busy and self.scan_button.instate(["disabled"]) and not getattr(self,"operation",None) and not self.cancel_event.is_set() else ["disabled"])
         if hasattr(self,"file_menu"):
             self._set_menu_state(self.file_menu,"Cancel scan",state="normal" if self.busy else "disabled")
@@ -382,6 +474,7 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
             self._set_menu_state(self.file_menu,"Open folder…",state="disabled" if self.busy else "normal")
             self._set_menu_state(self.file_menu,"Copy recommended photos…",state="normal" if recommended and not self.busy else "disabled")
             self._set_menu_state(self.file_menu,"Open in editor",state="normal" if self.current else "disabled")
+            self._set_menu_state(self.file_menu,"Show in Explorer",state="normal" if self.current else "disabled")
             self._set_menu_state(self.file_menu,"Export report…",state="normal" if self.results and not self.busy else "disabled")
         self._set_menu_state(self.more_menu,"Ranking method",state="disabled" if self.busy else "normal")
         self._set_menu_state(self.more_menu,"Create stacked image…",state="normal" if self.mode=="stacking" and recommended>=2 and not self.busy else "disabled")
@@ -394,21 +487,30 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.fit_button.state(["disabled"] if gallery else ["!disabled"])
         if hasattr(self,"favourite_button"):
             key=self._photo_key(self.current.path) if self.current else None
-            self.favourite_button.configure(text="★ Favourite" if key in self.favourites else "☆ Favourite")
+            self.favourite_button.configure(
+                text="✓ Picked" if key in self.favourites else "✓ Pick",
+                style="PickActive.TButton" if key in self.favourites else "Browser.TButton",
+            )
+            if hasattr(self,"reject_button"):
+                self.reject_button.configure(
+                    text="✕ Rejected" if key in self.rejected else "✕ Reject",
+                    style="RejectActive.TButton" if key in self.rejected else "Browser.TButton",
+                )
             self.lock_button.configure(text="Unlock" if key in self.locked_photos else "Lock")
-            self.compare_button.configure(text="End compare" if self.compare_image is not None else "Swipe compare")
-            for widget in (self.favourite_button,self.lock_button):
+            self.compare_button.configure(text="End compare" if self.compare_image is not None else "Compare")
+            widgets=(self.favourite_button,self.lock_button) + ((self.reject_button,) if hasattr(self,"reject_button") else ())
+            for widget in widgets:
                 widget.state(["!disabled"] if self.current else ["disabled"])
             self.compare_button.state(["!disabled"] if (self.selected_image is not None and len(self.results)>1) or self.compare_image is not None else ["disabled"])
-        self.keep_label.configure(text="Recommend the most stackable" if self.mode=="stacking" else "Recommend the sharpest")
+        self.keep_label.configure(text="Keep stackable" if self.mode=="stacking" else "Keep sharpest")
         self.photo_title.set(self.current.path.name if self.current else "Choose a photo below")
         self.filmstrip_button.state(["disabled"] if gallery else ["!disabled"])
         for control in (self.zoom_in_button,self.zoom_out_button):
             control.state(["!disabled"] if not gallery and self.selected_image is not None else ["disabled"])
         self._sync_reference_preview()
         self.grid_button.state(["disabled"] if gallery else ["!disabled"])
-        items=self._browse_results()
-        index=next((i for i,r in enumerate(items) if self.current and r.path==self.current.path),-1)
+        items=getattr(self,"browser_items", ())
+        index=self.browser_indices.get(self.current.path,-1) if self.current else -1
         self.previous_photo_button.state(["!disabled"] if items and index!=0 else ["disabled"])
         self.next_photo_button.state(["!disabled"] if items and index<len(items)-1 else ["disabled"])
 
@@ -425,12 +527,16 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.operation="copy"
         self.busy=True
         self._status("Copying photos…")
+        source,cancel=self.source,self.cancel_event
+        cancel.clear()
         def worker():
             try:
-                copied,skipped=copy_ranked_images(results,cutoff,destination)
+                copied,skipped=copy_ranked_images(results,cutoff,destination,source=source,cancel=cancel)
                 details=f"Copied {copied} original photos.\n\nNew folder: {destination}"
+                if cancel.is_set():
+                    details="Copying was cancelled. "+details
                 if skipped:
-                    details+=f"\n{skipped} files with matching names were skipped; nothing was overwritten."
+                    details+=f"\n{skipped} photos were already in the folder and were skipped; nothing was overwritten."
                 if include_reports:
                     try:
                         export_report(results,cutoff,destination,mode)

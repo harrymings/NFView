@@ -18,16 +18,31 @@ class NavigationMixin:
     def _toggle_filter(self):
         if self.busy:
             return
-        self.focused_only.set(not self.focused_only.get())
+        if self.collection.get() == "Recommended":
+            self.collection.set("All photos")
+            self.focused_only.set(False)
+        else:
+            self.collection.set("Recommended")
+            self.focused_only.set(True)
         self._refresh_grid()
 
     def _show_all_photos(self):
-        """Clear both recommendation and collection filters without scanning."""
+        """Clear recommendation, collection, date, and time filters without scanning."""
         self.collection.set("All photos")
         self.focused_only.set(False)
+        self.custom_date_range = None
+        self.custom_time_range = None
+        self._last_date_filter = "All dates"
+        self._last_time_filter = "Any time"
+        if hasattr(self, "date_filter"):
+            self.date_filter.set("All dates")
+        if hasattr(self, "time_filter"):
+            self.time_filter.set("Any time")
+        if hasattr(self, "_update_date_filters"):
+            self._update_date_filters()
         self.page_index=0
         self._refresh_grid()
-        self._status("Showing all photos" if not self.busy else "Scanning; showing all completed photos")
+        self._status("Showing all photos" if not self.busy else "Ranking in background; showing all photos")
 
     def _navigate(self,direction):
         items = self._browse_results()
@@ -60,6 +75,10 @@ class NavigationMixin:
         self._draw_histogram()
         self._reset_zoom()
         self.main_view.delete("all")
+        w = max(120, self.main_view.winfo_width())
+        h = max(120, self.main_view.winfo_height())
+        msg = "No photos match active filter" if (self.results and not getattr(self, "browser_items", [])) else "Select a photo to inspect"
+        self.main_view.create_text(w / 2, h / 2, text=msg, fill="#6e6e6e", font=("Segoe UI", 11), tags="empty-viewer")
         self.info_text.set("Select a thumbnail to inspect a photograph.")
         for result in self.results:
             self._style_card(result)
@@ -97,14 +116,17 @@ class NavigationMixin:
         frame()
 
     def _dismiss_hint(self):
+        hint = getattr(self, "hint", None)
         if not self.settings.get("hint_seen"):
             self.settings["hint_seen"] = True
             self.settings["gesture_version"] = 5
+            if hint is None:
+                return
             def fade(step=0):
                 if self.closed:
                     return
                 if step>=8:
-                    self.hint.pack_forget()
+                    hint.pack_forget()
                     return
                 value = 180-step*18
                 self.hint.configure(fg=f"#{value:02x}{value:02x}{value:02x}")

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NFView – UI template</title>
+<style>*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.pointer-events-auto{pointer-events:auto}.visible{visibility:visible}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.inset-y-0{top:0;bottom:0}.-left-4{left:-1rem}.-left-px{left:-1px}.bottom-0{bottom:0}.bottom-4{bottom:1rem}.left-1\/2{left:50%}.left-3{left:.75rem}.right-3{right:.75rem}.top-0{top:0}.top-1\/2{top:50%}.top-3{top:.75rem}.mx-1{margin-left:.25rem;margin-right:.25rem}.mb-1{margin-bottom:.25rem}.mb-2{margin-bottom:.5rem}.mb-3{margin-bottom:.75rem}.ml-1{margin-left:.25rem}.ml-2{margin-left:.5rem}.mr-1{margin-right:.25rem}.mr-2{margin-right:.5rem}.mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.block{display:block}.inline{display:inline}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-5{height:1.25rem}.h-6{height:1.5rem}.h-7{height:1.75rem}.h-8{height:2rem}.min-h-0{min-height:0}.w-0\.5{width:.125rem}.w-6{width:1.5rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-full{width:100%}.w-px{width:1px}.min-w-0{min-width:0}.flex-1{flex:1 1 0%}.flex-none{flex:none}.-translate-x-1\/2{--tw-translate-x:-50%}.-translate-x-1\/2,.-translate-y-1\/2{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-translate-y-1\/2{--tw-translate-y:-50%}.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.flex-col{flex-direction:column}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.gap-3{gap:.75rem}.gap-4{gap:1rem}.gap-x-6{-moz-column-gap:1.5rem;column-gap:1.5rem}.gap-y-2{row-gap:.5rem}.self-stretch{align-self:stretch}.overflow-auto{overflow:auto}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded{border-radius:.25rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:.5rem}.rounded-md{border-radius:.375rem}.rounded-xl{border-radius:.75rem}.border{border-width:1px}.border-\[\#2a2f36\]{--tw-border-opacity:1;border-color:rgb(42 47 54/var(--tw-border-opacity,1))}.bg-\[var\(--background\)\]{background-color:var(--background)}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.bg-white\/80{background-color:hsla(0,0%,100%,.8)}.p-3{padding:.75rem}.p-5{padding:1.25rem}.px-1{padding-left:.25rem;padding-right:.25rem}.px-1\.5{padding-left:.375rem;padding-right:.375rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-3{padding-left:.75rem;padding-right:.75rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.pb-2{padding-bottom:.5rem}.pb-3{padding-bottom:.75rem}.text-center{text-align:center}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-\[12px\]{font-size:12px}.text-\[13px\]{font-size:13px}.text-\[15px\]{font-size:15px}.text-xs{font-size:.75rem;line-height:1rem}.font-bold{font-weight:700}.font-semibold{font-weight:600}.tabular-nums{--tw-numeric-spacing:tabular-nums;font-variant-numeric:var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction)}.text-\[var\(--muted-foreground\)\]{color:var(--muted-foreground)}.text-\[var\(--nf-text\)\]{color:var(--nf-text)}.text-black{--tw-text-opacity:1;color:rgb(0 0 0/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.underline{text-decoration-line:underline}.shadow{--tw-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px -1px rgba(0,0,0,.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color),0 1px 2px -1px var(--tw-shadow-color)}.shadow,.shadow-lg{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color),0 4px 6px -4px var(--tw-shadow-color)}.outline{outline-style:solid}.blur{--tw-blur:blur(8px)}.blur,.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}</style>
+<style>
+  /* ---- NFView design tokens (map 1:1 to a ttk style / sv-ttk palette) ---- */
+  :root{
+    --nf-bg:#0f1114; --nf-panel:#16191d; --nf-raised:#1d2126; --nf-hover:#262b31;
+    --nf-line:#2a2f36; --nf-text:#e6e8ea; --nf-dim:#9aa1a9; --nf-faint:#6b737c;
+    --nf-accent:#3d8bfd; --nf-pick:#3ccf7a; --nf-reject:#ff5d5d; --nf-star:#ffc94a;
+  }
+  .nf{background:var(--nf-bg);color:var(--nf-text);font:13px/1.35 "Segoe UI",system-ui,sans-serif;user-select:none}
+  .nf *{box-sizing:border-box}
+  .panel{background:var(--nf-panel)} .raised{background:var(--nf-raised)}
+  .line-b{border-bottom:1px solid var(--nf-line)} .line-t{border-top:1px solid var(--nf-line)}
+  .line-l{border-left:1px solid var(--nf-line)} .line-r{border-right:1px solid var(--nf-line)}
+  .dim{color:var(--nf-dim)} .faint{color:var(--nf-faint)}
+  .btn{height:28px;padding:0 10px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;color:var(--nf-text);white-space:nowrap}
+  .btn:hover{background:var(--nf-hover)}
+  .btn.primary{background:var(--nf-accent);color:#fff;font-weight:600} .btn.primary:hover{filter:brightness(1.1)}
+  .seg{display:inline-flex;background:var(--nf-bg);border:1px solid var(--nf-line);border-radius:7px;padding:2px;gap:2px}
+  .seg button{height:24px;padding:0 10px;border-radius:5px;color:var(--nf-dim);white-space:nowrap}
+  .seg button:hover{color:var(--nf-text)}
+  .seg button.on{background:var(--nf-raised);color:var(--nf-text);box-shadow:inset 0 0 0 1px #3a414a}
+  .tog{width:30px;height:28px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--nf-dim)}
+  .tog:hover{background:var(--nf-hover);color:var(--nf-text)}
+  .tog.on{background:#1f3350;color:#8fbcff}
+  .group-label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--nf-faint)}
+  input[type=range]{accent-color:var(--nf-accent)}
+  .chip{font-size:12px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+  .thumb{position:relative;flex:0 0 auto;border-radius:6px;overflow:hidden;outline:2px solid transparent;outline-offset:1px;cursor:pointer;background:#000}
+  .thumb:hover{outline-color:#4a525c}
+  .thumb.sel{outline-color:var(--nf-accent)}
+  .thumb.rejected canvas{opacity:.35}
+  .badge{position:absolute;top:5px;left:5px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+  .rec{position:absolute;top:5px;right:5px;font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.6);color:#bfe8cf}
+  .scorebar{height:3px;background:#2a2f36;border-radius:2px;overflow:hidden}
+  .scorebar i{display:block;height:100%}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
+  .kv dt{color:var(--nf-dim)} .kv dd{text-align:right;font-variant-numeric:tabular-nums}
+  details>summary{list-style:none;cursor:pointer} details>summary::-webkit-details-marker{display:none}
+  details[open] .chev{transform:rotate(90deg)} .chev{transition:transform .15s;display:inline-block}
+  .scroll::-webkit-scrollbar{height:8px;width:8px} .scroll::-webkit-scrollbar-thumb{background:#333a42;border-radius:4px}
+  .scroll::-webkit-scrollbar-track{background:transparent}
+  #progress{height:2px;background:var(--nf-accent);width:0;transition:width .25s,opacity .4s}
+  .kbd{font:11px ui-monospace,Consolas,monospace;padding:1px 6px;border-radius:4px;background:var(--nf-raised);border:1px solid var(--nf-line)}
+  .tip{position:relative} .tip:hover::after{content:attr(data-tip);position:absolute;top:110%;left:50%;transform:translateX(-50%);background:#000;color:#ddd;padding:4px 8px;border-radius:5px;font-size:11px;white-space:nowrap;z-index:50}
+</style>
+</head>
+<body class="p-3" style="background:#0f1114;color:#ced3da">
+<div class="text-xs text-[var(--muted-foreground)] mb-2"><a style="color:#d3f58c;text-decoration:underline" href="nfview_light_table.html">Try the Light table</a> · Classic viewer. Click thumbnails, drag the compare divider, or try keys <b>← →</b> <b>P X U</b> <b>1–5</b> <b>G C L</b> <b>?</b></div>
+
+<div id="app" class="nf rounded-lg overflow-hidden border border-[#2a2f36] flex flex-col" style="height:820px;min-width:1100px">
+
+  <!-- Title / menu bar -->
+  <div class="panel line-b flex items-center gap-1 px-2" style="height:38px">
+    <div class="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white mr-1" style="background:linear-gradient(135deg,#3d8bfd,#7b5cff)">N</div>
+    <span class="font-semibold mr-2">NFView</span>
+    <button class="btn" disabled title="Desktop preview only">File</button><button class="btn" disabled title="Desktop preview only">Edit</button><button class="btn" disabled title="Desktop preview only">View</button><button class="btn" disabled title="Desktop preview only">Tools</button><button class="btn" id="menuHelp">Help</button>
+    <div class="flex-1 text-center dim">D:\z5ii\<span class="text-[var(--nf-text)]">030</span></div>
+    <button disabled class="btn tip" title="Available in the desktop app">↗ Photoshop</button>
+    <button class="btn primary" id="copyBtn" disabled title="Available in the desktop app">Copy 0 photos…</button>
+  </div>
+
+  <!-- Toolbar: grouped by purpose -->
+  <div class="panel line-b flex items-center gap-4 px-3" style="height:46px">
+    <div class="flex items-center gap-2">
+      <span class="group-label">Rank</span>
+      <span class="dim">Keep sharpest</span>
+      <input id="keep" type="range" min="5" max="100" step="5" value="60" style="width:110px">
+      <span id="keepVal" class="tabular-nums w-9">60%</span>
+      <span id="keepCount" class="chip" style="background:#1d2126">0 of 0</span>
+    </div>
+    <div class="h-6 line-l"></div>
+    <div class="flex items-center gap-2">
+      <span class="group-label">Show</span>
+      <div class="seg" id="filterSeg">
+        <button data-f="all" class="on">All</button>
+        <button data-f="rec">Recommended</button>
+        <button data-f="pick">Picks</button>
+        <button data-f="reject">Rejects</button>
+        <button data-f="unrated">Unrated</button>
+      </div>
+    </div>
+    <div class="h-6 line-l"></div>
+    <div class="seg" id="viewSeg">
+      <button data-v="loupe" class="on tip" data-tip="Loupe (L)">▣ Loupe</button>
+      <button data-v="grid" class="tip" data-tip="Grid (G)">▦ Grid</button>
+      <button data-v="compare" class="tip" data-tip="Swipe compare (C)">◧ Compare</button>
+    </div>
+    <div class="flex-1"></div>
+    <div class="flex items-center gap-1" id="overlays">
+      <span class="group-label mr-1">Overlay</span>
+      <button class="tog tip" data-o="thirds" data-tip="Rule-of-thirds grid">#</button>
+      <button class="tog tip on" data-o="af" data-tip="Recorded AF point">⌖</button>
+      <button class="tog tip" data-o="peak" data-tip="Focus peaking">◎</button>
+      <button class="tog tip" data-o="clip" data-tip="Highlight / shadow clipping">◐</button>
+    </div>
+    <div class="h-6 line-l"></div>
+    <div class="flex items-center gap-1">
+      <button class="tog" id="zoomOut">−</button>
+      <button class="btn" id="zoomLabel" style="width:58px;justify-content:center">Fit</button>
+      <button class="tog" id="zoomIn">+</button>
+    </div>
+  </div>
+  <div id="progress"></div>
+
+  <!-- Main -->
+  <div class="flex flex-1 min-h-0">
+    <!-- Viewer -->
+    <div id="viewer" class="relative flex-1 min-w-0 overflow-hidden" style="background:#0a0b0d">
+      <div id="loupe" class="absolute inset-0 flex items-center justify-center">
+        <div id="stage" class="relative" style="transition:transform .15s">
+          <canvas id="mainB" class="block absolute inset-0"></canvas>
+          <canvas id="mainA" class="block relative"></canvas>
+          <canvas id="overlayCv" class="block absolute inset-0 pointer-events-none"></canvas>
+          <div id="divider" class="absolute top-0 bottom-0 hidden" style="width:0;cursor:ew-resize">
+            <div class="absolute inset-y-0 -left-px w-0.5 bg-white/80"></div>
+            <div class="absolute top-1/2 -translate-y-1/2 -left-4 w-8 h-8 rounded-full bg-white text-black flex items-center justify-center shadow-lg text-xs font-bold">⇔</div>
+          </div>
+        </div>
+      </div>
+      <div id="gridView" class="absolute inset-0 overflow-auto scroll p-3 hidden">
+        <div id="gridInner" class="grid gap-3" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))"></div>
+      </div>
+
+      <!-- floating chips -->
+      <div class="absolute top-3 left-3 flex gap-2 items-center pointer-events-none" id="chipsL">
+        <span class="chip" id="chipName">—</span>
+        <span class="chip" id="chipSource" style="color:#a7d3ff">Full-size camera JPEG</span>
+      </div>
+      <div class="absolute top-3 right-3 hidden" id="chipsR">
+        <span class="chip" id="chipB">B · —</span>
+        <button class="chip pointer-events-auto ml-1" id="swapBtn">⇄ Swap</button>
+      </div>
+      <div class="absolute top-3 left-3 hidden" id="chipA"><span class="chip">A · reference</span></div>
+
+      <!-- floating rating bar -->
+      <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-xl" style="background:rgba(22,25,29,.9);border:1px solid var(--nf-line);backdrop-filter:blur(8px)" id="rateBar">
+        <button class="btn tip" data-act="pick" data-tip="Pick (P)"><span style="color:var(--nf-pick)">✓</span> Pick</button>
+        <button class="btn tip" data-act="reject" data-tip="Reject (X)"><span style="color:var(--nf-reject)">✕</span> Reject</button>
+        <div class="w-px h-5 mx-1" style="background:var(--nf-line)"></div>
+        <div id="stars" class="flex"></div>
+        <div class="w-px h-5 mx-1" style="background:var(--nf-line)"></div>
+        <button class="btn tip" data-act="prev" data-tip="Previous (←)">‹</button>
+        <span id="posLabel" class="dim tabular-nums px-1">0 / 0</span>
+        <button class="btn tip" data-act="next" data-tip="Next (→)">›</button>
+      </div>
+    </div>
+
+    <!-- Details panel -->
+    <div class="panel line-l flex flex-col scroll overflow-y-auto" style="width:300px">
+      <div class="p-3 line-b">
+        <div class="flex items-center justify-between">
+          <div class="font-semibold text-[15px]" id="dName">—</div>
+          <span id="dRec" class="text-[11px] px-2 py-0.5 rounded"></span>
+        </div>
+        <div class="mt-2">
+          <div class="flex justify-between text-xs dim mb-1"><span>Sharpness</span><span><b id="dPct" class="text-[var(--nf-text)]">—</b> percentile · <span id="dRaw">—</span></span></div>
+          <div class="scorebar" style="height:5px"><i id="dBar" style="width:0;background:var(--nf-pick)"></i></div>
+        </div>
+      </div>
+      <div class="p-3 line-b">
+        <div class="flex justify-between items-center mb-1">
+          <span class="group-label">Histogram</span>
+          <span class="text-[11px]"><span id="clipShadow" class="faint">◀ 0.0%</span> &nbsp; <span id="clipHigh" class="faint">0.0% ▶</span></span>
+        </div>
+        <canvas id="hist" width="270" height="90" class="w-full rounded" style="background:#0d0f12"></canvas>
+      </div>
+      <div class="p-3 line-b">
+        <div class="grid grid-cols-4 gap-2 text-center" id="exifTiles"></div>
+      </div>
+      <details open class="line-b">
+        <summary class="p-3 flex justify-between"><span class="group-label">Camera</span><span class="chev faint">›</span></summary>
+        <dl class="kv px-3 pb-3" id="dCam"></dl>
+      </details>
+      <details open class="line-b">
+        <summary class="p-3 flex justify-between"><span class="group-label">Focus</span><span class="chev faint">›</span></summary>
+        <div class="px-3 pb-3 text-xs dim" id="dFocus"></div>
+      </details>
+      <details class="line-b">
+        <summary class="p-3 flex justify-between"><span class="group-label">File</span><span class="chev faint">›</span></summary>
+        <dl class="kv px-3 pb-3" id="dFile"></dl>
+      </details>
+    </div>
+  </div>
+
+  <!-- Filmstrip -->
+  <div class="panel line-t flex flex-col" style="height:170px">
+    <div class="flex items-center gap-3 px-3" style="height:34px">
+      <span class="group-label">Photos</span>
+      <div class="seg"><button class="on">Capture time</button><button>Sharpness</button><button>Name</button></div>
+      <button class="btn dim" id="orderBtn">↓ Newest</button>
+      <label class="flex items-center gap-1.5 dim ml-2"><input type="checkbox" id="groupBursts" checked style="accent-color:var(--nf-accent)"> Group bursts</label>
+      <div class="flex-1"></div>
+      <span class="dim text-xs" id="stripInfo"></span>
+    </div>
+    <div id="strip" class="flex-1 flex items-start gap-2 px-3 pb-2 overflow-x-auto scroll"></div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="raised line-t flex items-center gap-4 px-3 text-xs dim" style="height:26px">
+    <span id="stStatus">● Ready</span>
+    <span id="stCounts"></span>
+    <div class="flex-1"></div>
+    <span>Cache: 2.1 h old</span>
+    <button id="helpBtn" class="hover:text-white">? Shortcuts</button>
+  </div>
+
+  <!-- Shortcuts overlay -->
+  <div id="help" class="absolute inset-0 hidden items-center justify-center" style="background:rgba(0,0,0,.55)">
+    <div class="raised rounded-xl p-5" style="width:460px;border:1px solid var(--nf-line)">
+      <div class="flex justify-between mb-3"><b class="text-[15px]">Keyboard shortcuts</b><button id="helpClose" class="dim">✕</button></div>
+      <div class="grid grid-cols-2 gap-y-2 gap-x-6 text-[13px]" id="helpList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- fake data ----------
+  const rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const N = 28;
+  const lenses = ['NIKKOR Z 180-600mm f/5.6-6.3 VR + TC-1.4x', 'NIKKOR Z 24-120mm f/4 S'];
+  const photos = Array.from({length: N}, (_, i) => {
+    const r = rng(i * 97 + 13);
+    const burst = Math.floor(i / 4);
+    const blur = [0, 0.4, 2.2, 0.9, 3.5, 0.2, 1.6][Math.floor(r() * 7)];
+    return {
+      id: i, name: `DSC_${7480 + i}.NEF`, seed: burst * 31 + 7, shift: (i % 4) * 6, blur,
+      raw: Math.round((700 / (1 + blur * 2.2) + r() * 40) * 100) / 100,
+      iso: [800, 1600, 3200, 5000, 6400][Math.floor(r() * 5)], shutter: ['1/200', '1/320', '1/500', '1/1000'][Math.floor(r() * 4)],
+      ap: burst % 2 ? 'f/8' : 'f/9', fl: burst % 3 ? '780 mm' : '120 mm', lens: lenses[burst % 3 ? 0 : 1],
+      time: `18:${String(10 + burst * 2).padStart(2, '0')}:${String((i % 4) * 3 + 5).padStart(2, '0')}`,
+      burst, af: [0.35 + r() * 0.3, 0.35 + r() * 0.3], size: (15 + r() * 4).toFixed(1),
+      flag: null, stars: 0,
+    };
+  });
+  photos[2].flag = 'pick'; photos[2].stars = 4; photos[5].flag = 'reject'; photos[9].stars = 3;
+  const sortedRaw = [...photos].map(p => p.raw).sort((a, b) => a - b);
+  photos.forEach(p => p.pct = Math.round(100 * sortedRaw.indexOf(p.raw) / (N - 1)));
+
+  // ---------- state ----------
+  const S = {cur: 4, ref: 2, keep: 60, filter: 'all', view: 'loupe', ov: {thirds: false, af: true, peak: false, clip: false}, zoom: 1, split: 0.5};
+  const $ = id => document.getElementById(id);
+
+  // ---------- procedural "photo" ----------
+  function drawScene(cv, p, w, h) {
+    cv.width = w; cv.height = h;
+    const c = cv.getContext('2d'), r = rng(p.seed);
+    const g = c.createLinearGradient(0, 0, 0, h);
+    const hue = 200 + r() * 40;
+    g.addColorStop(0, `hsl(${hue},35%,${12 + r() * 10}%)`); g.addColorStop(0.7, `hsl(${hue + 150},45%,${25 + r() * 15}%)`); g.addColorStop(1, '#1a1410');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.save(); c.filter = p.blur ? `blur(${p.blur * w / 900}px)` : 'none';
+    c.translate(-p.shift * w / 900, 0);
+    let x = -20;
+    while (x < w + 40) {
+      const bw = (40 + r() * 110) * w / 900, bh = (0.25 + r() * 0.6) * h;
+      const shade = 8 + r() * 14;
+      c.fillStyle = `hsl(215,15%,${shade}%)`; c.fillRect(x, h - bh, bw, bh);
+      for (let wy = h - bh + 8; wy < h - 6; wy += 9 * w / 900) for (let wx = x + 5; wx < x + bw - 6; wx += 8 * w / 900)
+        if (r() < 0.32) { c.fillStyle = r() < 0.15 ? '#fff6d8' : `hsla(${35 + r() * 20},90%,${55 + r() * 25}%,.9)`; c.fillRect(wx, wy, 4 * w / 900, 5 * w / 900); }
+      x += bw + r() * 8;
+    }
+    c.fillStyle = '#ffe9b0'; c.beginPath(); c.arc(w * (0.2 + r() * 0.6), h * 0.2, w * 0.018, 0, 7); c.fill();
+    c.restore();
+  }
+
+  // ---------- filtering ----------
+  const recommended = p => p.pct >= 100 - S.keep;
+  const visible = () => photos.filter(p => ({all: 1, rec: recommended(p), pick: p.flag === 'pick', reject: p.flag === 'reject', unrated: !p.flag && !p.stars})[S.filter]);
+
+  // ---------- thumbnails ----------
+  const thumbCache = {};
+  function thumbCanvas(p, w, h) {
+    const k = p.id + ':' + w;
+    if (!thumbCache[k]) { const cv = document.createElement('canvas'); drawScene(cv, p, w, h); thumbCache[k] = cv; }
+    const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d').drawImage(thumbCache[k], 0, 0);
+    out.style.width = w + 'px'; out.style.height = h + 'px'; out.className = 'block'; return out;
+  }
+  function thumbEl(p, w, h) {
+    const d = document.createElement('div');
+    d.className = 'thumb' + (p.id === S.cur ? ' sel' : '') + (p.flag === 'reject' ? ' rejected' : '');
+    d.style.width = w + 'px';
+    d.appendChild(thumbCanvas(p, w, h));
+    if (p.flag) { const b = document.createElement('div'); b.className = 'badge'; b.style.background = p.flag === 'pick' ? 'var(--nf-pick)' : 'var(--nf-reject)'; b.style.color = '#0b0d10'; b.textContent = p.flag === 'pick' ? '✓' : '✕'; d.appendChild(b); }
+    if (recommended(p)) { const t = document.createElement('div'); t.className = 'rec'; t.textContent = 'REC'; d.appendChild(t); }
+    const meta = document.createElement('div'); meta.className = 'px-1.5 py-1'; meta.style.background = 'var(--nf-raised)';
+    const col = p.pct > 66 ? 'var(--nf-pick)' : p.pct > 33 ? 'var(--nf-star)' : 'var(--nf-reject)';
+    meta.innerHTML = `<div class="flex justify-between text-[11px]"><span class="truncate">${p.name.replace('.NEF', '')}</span><span style="color:var(--nf-star)">${'★'.repeat(p.stars)}</span></div><div class="scorebar mt-1" title="Sharpness ${p.pct}th percentile (raw ${p.raw})"><i style="width:${p.pct}%;background:${col}"></i></div>`;
+    d.appendChild(meta);
+    d.onclick = () => select(p.id);
+    d.ondblclick = () => setView('loupe');
+    return d;
+  }
+  function renderStrip() {
+    const strip = $('strip'); strip.innerHTML = '';
+    let lastBurst = null;
+    visible().forEach(p => {
+      if ($('groupBursts').checked && p.burst !== lastBurst) {
+        const sep = document.createElement('div');
+        sep.className = 'flex-none self-stretch flex flex-col items-center justify-center px-1';
+        sep.innerHTML = `<div class="w-px flex-1" style="background:var(--nf-line)"></div><div class="text-[10px] faint py-1" style="writing-mode:vertical-rl">Burst ${p.burst + 1} · ${p.time.slice(0, 5)}</div><div class="w-px flex-1" style="background:var(--nf-line)"></div>`;
+        strip.appendChild(sep); lastBurst = p.burst;
+      }
+      strip.appendChild(thumbEl(p, 150, 92));
+    });
+    $('stripInfo').textContent = `${visible().length} shown · scroll or ← → to browse`;
+  }
+  function renderGrid() {
+    const g = $('gridInner'); g.innerHTML = '';
+    visible().forEach(p => { const el = thumbEl(p, 200, 128); el.style.width = '100%'; el.querySelector('canvas').style.width = '100%'; el.querySelector('canvas').style.height = 'auto'; g.appendChild(el); });
+  }
+
+  // ---------- main viewer ----------
+  function fitSize() {
+    const v = $('viewer'), aw = v.clientWidth - 40, ah = v.clientHeight - 90;
+    const s = Math.min(aw / 3, ah / 2); return [Math.round(s * 3), Math.round(s * 2)];
+  }
+  function renderMain() {
+    const p = photos[S.cur], [w, h] = fitSize();
+    drawScene($('mainA'), S.view === 'compare' ? photos[S.ref] : p, w, h);
+    drawScene($('mainB'), p, w, h);
+    $('mainB').style.display = S.view === 'compare' ? 'block' : 'none';
+    $('mainA').style.clipPath = S.view === 'compare' ? `inset(0 ${100 - S.split * 100}% 0 0)` : 'none';
+    $('stage').style.transform = `scale(${S.zoom})`;
+    $('zoomLabel').textContent = S.zoom === 1 ? 'Fit' : Math.round(S.zoom * 100) + '%';
+    const div = $('divider'); div.classList.toggle('hidden', S.view !== 'compare'); div.style.left = (S.split * w) + 'px';
+    $('chipsR').classList.toggle('hidden', S.view !== 'compare'); $('chipA').classList.toggle('hidden', S.view !== 'compare');
+    $('chipsL').classList.toggle('hidden', S.view === 'compare');
+    $('chipB').textContent = 'B · ' + p.name; $('chipA').firstChild.textContent = 'A · ' + photos[S.ref].name;
+    renderOverlay(w, h); renderHist();
+  }
+  function renderOverlay(w, h) {
+    const cv = $('overlayCv'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); const p = photos[S.cur];
+    if (S.ov.peak || S.ov.clip) {
+      const src = S.view === 'compare' ? $('mainB') : $('mainA');
+      const d = src.getContext('2d').getImageData(0, 0, w, h).data, out = c.createImageData(w, h), o = out.data;
+      const L = i => d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4, l = L(i);
+        if (S.ov.clip && l > 250) { o[i] = 255; o[i + 1] = 40; o[i + 2] = 40; o[i + 3] = 230; continue; }
+        if (S.ov.clip && l < 4) { o[i] = 40; o[i + 1] = 110; o[i + 2] = 255; o[i + 3] = 160; continue; }
+        if (S.ov.peak) { const gx = L(i + 4) - L(i - 4), gy = L(i + w * 4) - L(i - w * 4); if (gx * gx + gy * gy > 5000) { o[i] = 80; o[i + 1] = 255; o[i + 2] = 120; o[i + 3] = 255; } }
+      }
+      c.putImageData(out, 0, 0);
+    }
+    if (S.ov.thirds) { c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 1; c.beginPath(); [1, 2].forEach(k => { c.moveTo(w * k / 3, 0); c.lineTo(w * k / 3, h); c.moveTo(0, h * k / 3); c.lineTo(w, h * k / 3); }); c.stroke(); }
+    if (S.ov.af && S.view !== 'compare') { const s = w * 0.06; c.strokeStyle = p.blur < 1 ? '#3ccf7a' : '#ffc94a'; c.lineWidth = 2; c.strokeRect(p.af[0] * w - s / 2, p.af[1] * h - s / 2, s, s); }
+  }
+  function renderHist() {
+    const src = S.view === 'compare' ? $('mainB') : $('mainA'), d = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+    const H = [new Array(256).fill(0), new Array(256).fill(0), new Array(256).fill(0)]; let lo = 0, hi = 0, n = 0;
+    for (let i = 0; i < d.length; i += 16) { H[0][d[i]]++; H[1][d[i + 1]]++; H[2][d[i + 2]]++; const l = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; if (l < 4) lo++; if (l > 250) hi++; n++; }
+    const cv = $('hist'), c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height);
+    const max = Math.max(...H.map(a => Math.max(...a.slice(2, 254))));
+    c.globalCompositeOperation = 'lighter';
+    ['rgba(255,80,80,.55)', 'rgba(80,220,120,.55)', 'rgba(90,150,255,.6)'].forEach((col, k) => {
+      c.fillStyle = col; c.beginPath(); c.moveTo(0, cv.height);
+      H[k].forEach((v, x) => c.lineTo(x * cv.width / 255, cv.height - Math.min(1, v / max) * (cv.height - 4)));
+      c.lineTo(cv.width, cv.height); c.fill();
+    });
+    c.globalCompositeOperation = 'source-over';
+    const ls = (100 * lo / n).toFixed(1), hs = (100 * hi / n).toFixed(1);
+    $('clipShadow').textContent = `◀ ${ls}%`; $('clipShadow').style.color = ls > 1 ? '#6aa5ff' : '';
+    $('clipHigh').textContent = `${hs}% ▶`; $('clipHigh').style.color = hs > 1 ? '#ff6b6b' : '';
+  }
+
+  // ---------- details & chrome ----------
+  function renderDetails() {
+    const p = photos[S.cur], rec = recommended(p);
+    $('dName').textContent = p.name; $('chipName').textContent = p.name + (p.flag ? (p.flag === 'pick' ? '  ✓' : '  ✕') : '');
+    $('dRec').textContent = rec ? 'Recommended' : 'Below cutoff';
+    $('dRec').style.cssText = rec ? 'background:#173a26;color:#7fe0a6' : 'background:#2a2f36;color:#9aa1a9';
+    $('dPct').textContent = p.pct + 'th'; $('dRaw').textContent = 'raw ' + p.raw;
+    $('dBar').style.width = p.pct + '%';
+    $('exifTiles').innerHTML = [[p.shutter, 'Shutter'], [p.ap, 'Aperture'], ['ISO ' + p.iso, 'ISO'], [p.fl, 'Focal']]
+      .map(([v, l]) => `<div class="raised rounded-md py-1.5"><div class="font-semibold text-[12px]">${v}</div><div class="text-[10px] faint">${l}</div></div>`).join('');
+    $('dCam').innerHTML = `<dt>Camera</dt><dd>NIKON Z5_2</dd><dt>Lens</dt><dd class="truncate" title="${p.lens}">${p.lens}</dd><dt>Captured</dt><dd>2026-10-03 ${p.time}</dd><dt>Burst</dt><dd>${p.burst + 1} (frame ${p.id % 4 + 1}/4)</dd>`;
+    $('dFocus').innerHTML = `<div class="flex items-center gap-2 mb-1"><span style="color:${p.blur < 1 ? 'var(--nf-pick)' : 'var(--nf-star)'}">⌖</span><span class="text-[var(--nf-text)]">Recorded AF area</span></div>Single-point AF · subject at ${(p.af[0] * 100).toFixed(0)}%, ${(p.af[1] * 100).toFixed(0)}%. <button class="underline" style="color:#8fbcff">Zoom to AF point</button>`;
+    $('dFile').innerHTML = `<dt>Size</dt><dd>${p.size} MB</dd><dt>Dimensions</dt><dd>6048 × 4032</dd><dt>Pixel source</dt><dd>Embedded JPEG</dd><dt>Sidecar</dt><dd>${p.stars ? 'DSC_' + (7480 + p.id) + '.xmp' : '—'}</dd>`;
+    $('stars').innerHTML = [1, 2, 3, 4, 5].map(k => `<button class="w-6 h-7 text-[15px]" data-star="${k}" style="color:${k <= p.stars ? 'var(--nf-star)' : '#4a515a'}">★</button>`).join('');
+    const v = visible(), idx = v.findIndex(q => q.id === S.cur);
+    $('posLabel').textContent = `${idx + 1} / ${v.length}`;
+    const recN = photos.filter(recommended).length, picks = photos.filter(q => q.flag === 'pick').length, rej = photos.filter(q => q.flag === 'reject').length;
+    $('keepCount').textContent = `${recN} of ${N}`; $('copyBtn').textContent = `Copy ${picks || recN} ${picks ? 'picks' : 'photos'}…`;
+    $('stCounts').innerHTML = `📁 030 &nbsp;·&nbsp; ${N} photos &nbsp;·&nbsp; <span style="color:#7fe0a6">${recN} recommended</span> &nbsp;·&nbsp; <span style="color:var(--nf-pick)">${picks} picks</span> &nbsp;·&nbsp; <span style="color:var(--nf-reject)">${rej} rejects</span> &nbsp;·&nbsp; 0 errors`;
+  }
+  function renderAll() { renderDetails(); renderStrip(); if (S.view === 'grid') renderGrid(); else renderMain(); }
+
+  // ---------- actions ----------
+  function select(id) { S.cur = id; renderAll(); const el = $('strip').querySelector('.sel'); el && el.scrollIntoView({block: 'nearest', inline: 'center', behavior: 'smooth'}); }
+  function step(d) { const v = visible(); if (!v.length) return; let i = v.findIndex(p => p.id === S.cur); i = Math.max(0, Math.min(v.length - 1, (i < 0 ? 0 : i) + d)); select(v[i].id); }
+  function flag(f) { const p = photos[S.cur]; p.flag = p.flag === f ? null : f; renderAll(); }
+  function setView(v) {
+    if (v === 'compare' && S.view === 'compare') v = 'loupe';
+    if (v === 'compare') S.ref = S.cur === S.ref ? (S.cur + 1) % N : S.ref;
+    S.view = v;
+    document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    $('gridView').classList.toggle('hidden', v !== 'grid'); $('loupe').classList.toggle('hidden', v === 'grid');
+    $('rateBar').classList.toggle('hidden', v === 'grid');
+    renderAll();
+  }
+
+  // ---------- wiring ----------
+  $('keep').oninput = e => { S.keep = +e.target.value; $('keepVal').textContent = S.keep + '%'; renderAll(); };
+  document.querySelectorAll('#filterSeg button').forEach(b => b.onclick = () => { S.filter = b.dataset.f; document.querySelectorAll('#filterSeg button').forEach(x => x.classList.toggle('on', x === b)); renderAll(); });
+  document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => setView(b.dataset.v));
+  document.querySelectorAll('#overlays .tog').forEach(b => b.onclick = () => { S.ov[b.dataset.o] = !S.ov[b.dataset.o]; b.classList.toggle('on'); renderMain(); });
+  $('zoomIn').onclick = () => { S.zoom = Math.min(4, S.zoom * 1.25); renderMain(); };
+  $('zoomOut').onclick = () => { S.zoom = Math.max(1, S.zoom / 1.25); renderMain(); };
+  $('zoomLabel').onclick = () => { S.zoom = S.zoom === 1 ? 2 : 1; renderMain(); };
+  $('groupBursts').onchange = renderStrip;
+  $('swapBtn').onclick = () => { [S.ref, S.cur] = [S.cur, S.ref]; renderAll(); };
+  $('rateBar').onclick = e => {
+    const a = e.target.closest('[data-act]'), s = e.target.closest('[data-star]');
+    if (s) { const p = photos[S.cur], k = +s.dataset.star; p.stars = p.stars === k ? 0 : k; renderAll(); }
+    if (a) ({pick: () => flag('pick'), reject: () => flag('reject'), prev: () => step(-1), next: () => step(1)})[a.dataset.act]();
+  };
+  // swipe divider drag
+  let dragging = false;
+  $('divider').onpointerdown = e => { dragging = true; e.target.setPointerCapture(e.pointerId); };
+  window.addEventListener('pointermove', e => { if (!dragging) return; const r = $('mainA').getBoundingClientRect(); S.split = Math.max(0.02, Math.min(0.98, (e.clientX - r.left) / r.width)); $('mainA').style.clipPath = `inset(0 ${100 - S.split * 100}% 0 0)`; $('divider').style.left = (S.split * r.width / S.zoom) + 'px'; });
+  window.addEventListener('pointerup', () => dragging = false);
+  // shortcuts
+  const keys = [['← / →', 'Previous / next photo'], ['P', 'Pick (toggle)'], ['X', 'Reject (toggle)'], ['U', 'Clear flag & stars'], ['1 – 5', 'Star rating'], ['0', 'Clear stars'], ['L', 'Loupe view'], ['G', 'Grid view'], ['C', 'Swipe compare'], ['Z', 'Toggle Fit / 200%'], ['?', 'This help']];
+  $('helpList').innerHTML = keys.map(([k, d]) => `<div><span class="kbd">${k}</span></div><div class="dim">${d}</div>`).join('');
+  const help = on => { $('help').classList.toggle('hidden', !on); $('help').classList.toggle('flex', on); };
+  $('menuHelp').onclick = $('helpBtn').onclick = () => help(true); $('helpClose').onclick = () => help(false);
+  const app = $('app'); app.tabIndex = 0; app.style.outline = 'none'; app.style.position = 'relative';
+  app.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowright') step(1); else if (k === 'arrowleft') step(-1);
+    else if (k === 'p') flag('pick'); else if (k === 'x') flag('reject');
+    else if (k === 'u') { photos[S.cur].flag = null; photos[S.cur].stars = 0; renderAll(); }
+    else if ('012345'.includes(k) && k.length === 1) { photos[S.cur].stars = +k; renderAll(); }
+    else if (k === 'g') setView('grid'); else if (k === 'l') setView('loupe'); else if (k === 'c') setView('compare');
+    else if (k === 'z') $('zoomLabel').onclick();
+    else if (k === '?' || k === '/') help($('help').classList.contains('hidden'));
+    else if (k === 'escape') help(false); else return;
+    e.preventDefault();
+  });
+  app.addEventListener('pointerdown', () => app.focus());
+  new ResizeObserver(() => S.view !== 'grid' && renderMain()).observe($('viewer'));
+
+  // fake scan progress: thin line that disappears when done
+  let pr = 0; $('stStatus').textContent = '● Scanning…';
+  const tick = setInterval(() => { pr += 9; $('progress').style.width = Math.min(pr, 100) + '%';
+    if (pr >= 100) { clearInterval(tick); $('stStatus').innerHTML = '<span style="color:var(--nf-pick)">●</span> Ready'; setTimeout(() => $('progress').style.opacity = 0, 400); } }, 90);
+
+  renderAll(); app.focus();
+})();
+</script>
+</body>
+</html>

@@ -5,9 +5,29 @@ from pathlib import Path
 
 
 
-SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".nef", ".cr2", ".arw", ".dng"}
+RAW_EXTENSIONS = {
+    ".nef", ".nrw",  # Nikon
+    ".cr2", ".cr3",  # Canon
+    ".arw", ".dng", ".raf", ".orf", ".rw2", ".pef", ".srw",
+}
 
-RAW_EXTENSIONS = {".nef", ".cr2", ".arw", ".dng"}
+# HEIF (Nikon Z8/Z9/Zf HLG .HIF files) is optional: pip install pillow-heif
+HEIF_EXTENSIONS = {".hif", ".heic", ".heif"}
+try:
+    import pillow_heif as _pillow_heif
+
+    _pillow_heif.register_heif_opener()
+    HEIF_AVAILABLE = True
+except Exception:  # Optional dependency; absence simply hides HEIF files.
+    HEIF_AVAILABLE = False
+
+SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"} | RAW_EXTENSIONS | (HEIF_EXTENSIONS if HEIF_AVAILABLE else set())
+
+# Editor sidecars copied alongside originals.
+SIDECAR_EXTENSIONS = (".xmp", ".pp3", ".dop")
+
+# Written into copy destinations; folders containing it are skipped by scans.
+OUTPUT_MARKER = ".nfview-output"
 
 CACHE_FILENAME = ".image-screener-cache.json"
 

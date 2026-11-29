@@ -9,21 +9,7 @@ class LayoutExtraMixin:
         return (str(self.source.resolve()),self.mode,str(self.reference_path.resolve()) if self.reference_path else "")
 
     def _change_view(self):
-        gallery=self.view_var.get()=="grid"
-        self.preview_tools.grid_configure(column=0 if gallery else 1,columnspan=3 if gallery else 1)
-        self.content.rowconfigure(1,weight=0)
-        self.content.rowconfigure(2,weight=1)
-        self.content.rowconfigure(3,weight=0)
-        self.content.columnconfigure(0,minsize=0 if gallery or not self.filmstrip_visible else round(220*self.display_scale))
-        self.content.columnconfigure(2,minsize=0 if gallery or not self.details_visible else round(self.details_width*self.display_scale))
-        if gallery:
-            self.main_view.grid_remove();self.details.grid_remove()
-            self.film_panel.grid(row=2,column=0,columnspan=3,rowspan=1,sticky="nsew",padx=0)
-        else:
-            self.main_view.grid()
-            if self.details_visible:self.details.grid()
-            self.film_panel.grid(row=1,column=0,columnspan=1,rowspan=2,sticky="nsew",padx=(0,8))
-            if not self.filmstrip_visible:self.film_panel.grid_remove()
+        self._sync_panes()
         self.film_canvas.yview_moveto(0)
         self._refresh_grid()
         self._layout_viewer_toolbar()
@@ -33,14 +19,14 @@ class LayoutExtraMixin:
         self.arrange_job=None
         if self.closed:
             return
-        self.card_row_height = round(196 * self.display_scale) + 8
-        self.card_column_width = round(204 * self.display_scale) + 8
-        self.browser_columns = 1
-        if self.view_var.get() == "grid":
-            self.browser_columns = max(1, self.film_canvas.winfo_width() // self.card_column_width)
+        self.card_row_height = round(148 * self.display_scale) + 8
+        self.card_column_width = round(192 * self.display_scale) + 8
+        canvas_w = max(self.card_column_width, self.film_canvas.winfo_width())
+        self.browser_columns = max(1, (canvas_w - 4) // self.card_column_width)
+        used_w = self.browser_columns * self.card_column_width - 8
+        self.card_grid_offset_x = max(4, (canvas_w - used_w) // 2)
         rows = (len(self.browser_items) + self.browser_columns - 1) // self.browser_columns
-        self.film_canvas.configure(scrollregion=(0, 0, self.browser_columns * self.card_column_width,
-                                                  rows * self.card_row_height))
+        self.film_canvas.configure(scrollregion=(0, 0, canvas_w, rows * self.card_row_height))
         self._schedule_film_visibility()
 
     def _schedule_arrange(self):

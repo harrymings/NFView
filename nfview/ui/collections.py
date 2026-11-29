@@ -1,10 +1,53 @@
 """Ui Collections functionality for NFView."""
 from __future__ import annotations
 import json
+import sys
 import threading
 import tkinter as tk
 from tkinter import messagebox, simpledialog
-from send2trash import send2trash
+
+try:
+    from send2trash import send2trash as _send2trash
+except ImportError:
+    _send2trash = None
+
+
+def _move_to_recycle_bin(target_path: str) -> None:
+    """Move a file to the OS Recycle Bin / Trash without permanent deletion."""
+    if _send2trash is not None:
+        _send2trash(target_path)
+        return
+    if sys.platform != "win32":
+        raise RuntimeError("Send2Trash is not installed; install it with pip install Send2Trash.")
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("wFunc", wintypes.UINT),
+            ("pFrom", wintypes.LPCWSTR),
+            ("pTo", wintypes.LPCWSTR),
+            ("fFlags", ctypes.c_uint16),
+            ("fAnyOperationsAborted", wintypes.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wintypes.LPCWSTR),
+        ]
+
+    FO_DELETE = 0x0003
+    FOF_ALLOWUNDO = 0x0040
+    FOF_NOCONFIRMATION = 0x0010
+    FOF_SILENT = 0x0004
+    op = SHFILEOPSTRUCTW(
+        hwnd=None,
+        wFunc=FO_DELETE,
+        pFrom=target_path + "\0\0",
+        pTo=None,
+        fFlags=FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT,
+    )
+    res = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if res != 0 or op.fAnyOperationsAborted:
+        raise OSError(f"Recycle Bin operation failed (code {res}).")
 
 
 
@@ -19,13 +62,14 @@ class CollectionsMixin:
         try:
             state=json.loads((self.source/".image-screener-review.json").read_text(encoding="utf-8"))
             self.favourites=set(state.get("favourites",[]))
+            self.rejected=set(state.get("rejected",[]))
             self.locked_photos=set(state.get("locked",[]))
             self.custom_lists={name:set(members) for name,members in state.get("lists",{}).items()}
         except (OSError,ValueError,TypeError,AttributeError):
-            self.favourites=set();self.locked_photos=set();self.custom_lists={}
+            self.favourites=set();self.rejected=set();self.locked_photos=set();self.custom_lists={}
 
     def _save_review_state(self):
-        state={"version":1,"favourites":sorted(self.favourites),"locked":sorted(self.locked_photos),"lists":{name:sorted(members) for name,members in self.custom_lists.items()}}
+        state={"version":1,"favourites":sorted(self.favourites),"rejected":sorted(self.rejected),"locked":sorted(self.locked_photos),"lists":{name:sorted(members) for name,members in self.custom_lists.items()}}
         target=self.source/".image-screener-review.json"
         try:
             temporary=target.with_suffix(".tmp")
@@ -37,13 +81,13 @@ class CollectionsMixin:
             return False
 
     def _update_collections(self):
-        values=["All photos","Favourites","Locked"]+["List: "+name for name in sorted(self.custom_lists,key=str.casefold)]
+        values=["All photos","Recommended","Favourites","Rejected","Locked"]+["List: "+name for name in sorted(self.custom_lists,key=str.casefold)]
         self.collection_picker.configure(values=values)
         if self.collection.get() not in values:
             self.collection.set("All photos")
         self.list_menu.delete(0,"end")
         self.list_menu.add_command(label="Create list…",command=self._create_list)
-        add=tk.Menu(self.list_menu,tearoff=False,bg="#1b1e20",fg="#e7ecf4")
+        add=tk.Menu(self.list_menu,tearoff=False,bg="#252525",fg="#dcdcdc",activebackground="#383838",activeforeground="white")
         for name in sorted(self.custom_lists,key=str.casefold):
             add.add_command(label=name,command=lambda name=name:self._add_to_list(name))
         self.list_menu.add_cascade(label="Add current photo to",menu=add,state="normal" if self.custom_lists else "disabled")
@@ -74,8 +118,22 @@ class CollectionsMixin:
         if not self._can_edit_review():
             return
         key=self._photo_key(self.current.path)
-        if key in self.favourites:self.favourites.remove(key)
-        else:self.favourites.add(key)
+        if key in self.favourites:
+            self.favourites.remove(key)
+        else:
+            self.favourites.add(key)
+            self.rejected.discard(key)
+        self._review_changed()
+
+    def _toggle_reject(self):
+        if not self._can_edit_review():
+            return
+        key=self._photo_key(self.current.path)
+        if key in self.rejected:
+            self.rejected.remove(key)
+        else:
+            self.rejected.add(key)
+            self.favourites.discard(key)
         self._review_changed()
 
     def _toggle_lock(self):
@@ -148,7 +206,7 @@ class CollectionsMixin:
         self._status("Moving photo to Recycle Bin…")
         def worker():
             try:
-                send2trash(str(path.resolve()))
+                _move_to_recycle_bin(str(path.resolve()))
                 self.events.put(("photo_deleted",path))
             except Exception as error:
                 self.events.put(("delete_error",str(error)))
@@ -158,6 +216,7 @@ class CollectionsMixin:
         self._end_busy()
         key=self._photo_key(path)
         self.favourites.discard(key)
+        self.rejected.discard(key)
         for members in self.custom_lists.values():members.discard(key)
         self._save_review_state()
         self.results=[r for r in self.results if r.path!=path]

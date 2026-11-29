@@ -13,3 +13,11 @@ class ImageScore:
     path: Path
     score: float
     error: str = ""
+
+    @property
+    def pending(self) -> bool:
+        return self.score == float("-inf")
+
+    @property
+    def score_label(self) -> str:
+        return "Awaiting score" if self.pending else f"{self.score:.2f}"

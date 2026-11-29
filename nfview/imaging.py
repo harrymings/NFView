@@ -13,13 +13,25 @@ except ImportError:
 
 from nfview.resources import RAW_EXTENSIONS
 
-def preview_for(path: Path) -> np.ndarray:
+def _rgb_preview(image: Image.Image, size: int) -> np.ndarray:
+    # Small filmstrip images can use the JPEG decoder's native reduction.
+    # Scoring keeps its full JPEG decode to match existing cached rankings.
+    if size < PREVIEW_SIZE:
+        image.draft("RGB", (size, size))
+    if image.getexif().get(274, 1) != 1:
+        image = ImageOps.exif_transpose(image)
+    if image.mode != "RGB":
+        image = image.convert("RGB")
+    image.load()
+    image.thumbnail((size, size))
+    return np.asarray(image)
+
+
+def preview_for(path: Path, size: int = 1600) -> np.ndarray:
     """Return a small RGB image, favoring the camera's embedded RAW preview."""
     if path.suffix.lower() not in RAW_EXTENSIONS:
         with Image.open(path) as image:
-            image = ImageOps.exif_transpose(image).convert("RGB")
-            image.thumbnail((1600, 1600))
-            return np.asarray(image)
+            return _rgb_preview(image, size)
 
     if rawpy is None:
         raise RuntimeError("RAW support is unavailable. Install dependencies with pip install -r requirements.txt.")
@@ -28,16 +40,25 @@ def preview_for(path: Path) -> np.ndarray:
         try:
             thumbnail = raw.extract_thumb()
             if thumbnail.format == rawpy.ThumbFormat.JPEG:
-                import io
-
                 with Image.open(io.BytesIO(thumbnail.data)) as image:
-                    image = ImageOps.exif_transpose(image).convert("RGB")
-                    image.thumbnail((1600, 1600))
-                    return np.asarray(image)
-            return thumbnail.data
+                    return _rgb_preview(image, size)
+            return _fit_preview(thumbnail.data, size)
         except rawpy.LibRawNoThumbnailError:
             image = raw.postprocess(half_size=True, use_camera_wb=True, no_auto_bright=True)
-            return image
+            return _fit_preview(image, size)
+
+
+PREVIEW_SIZE = 1600
+
+
+def _fit_preview(image: np.ndarray, size: int = PREVIEW_SIZE) -> np.ndarray:
+    """Shrink to the standard preview size so sharpness scores stay comparable."""
+    height, width = image.shape[:2]
+    scale = size / max(height, width)
+    if scale >= 1:
+        return image
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(image, size, interpolation=cv2.INTER_AREA)
 
 def full_image_for(path: Path) -> tuple[np.ndarray, str]:
     """Return inspection pixels and their source, without resizing camera JPEGs."""
@@ -60,8 +81,11 @@ def full_image_for(path: Path) -> tuple[np.ndarray, str]:
         sizes = raw.sizes
         width = getattr(sizes, "crop_width", 0) or sizes.width
         height = getattr(sizes, "crop_height", 0) or sizes.height
-        if embedded is not None and sorted(embedded.shape[:2]) == sorted((height, width)):
-            return embedded, "Full-size camera JPEG (embedded in RAW)"
+        if embedded is not None and width and height:
+            eh, ew = sorted(embedded.shape[:2])
+            rh, rw = sorted((height, width))
+            if eh >= rh * 0.95 and ew >= rw * 0.95:
+                return embedded, "Full-size camera JPEG (embedded in RAW)"
         try:
             return raw.postprocess(half_size=False, use_camera_wb=True,
                                    no_auto_bright=True, output_bps=8), "Full-resolution RAW decode"
@@ -78,7 +102,10 @@ def sharpness_score(path: Path) -> float:
     border_y = max(1, height // 20)
     border_x = max(1, width // 20)
     center = gray[border_y : height - border_y, border_x : width - border_x]
-    return float(cv2.Laplacian(center, cv2.CV_64F).var())
+    # The 4-neighbour Laplacian of 8-bit pixels fits in signed 16 bits.
+    laplacian = cv2.Laplacian(center, cv2.CV_16S)
+    _, deviation = cv2.meanStdDev(laplacian)
+    return float(deviation[0, 0] ** 2)
 
 def _feature_image(image: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)

@@ -19,19 +19,23 @@ class LifecycleMixin:
             self.root.after(40, self._poll)
             return
         deadline = time.monotonic()+0.012
-        dirty = False
+        progress = None
         while time.monotonic()<deadline:
             try:
                 kind, data = self.events.get_nowait()
             except queue.Empty:
                 break
-            if kind == "result":
-                self.results.append(data)
-                dirty = True
+            if kind == "inventory":
+                self._show_inventory(data)
+            elif kind == "result":
+                self._record_score(data)
             elif kind == "progress":
-                self._update_scan_progress(*data)
+                completed, total, cached = data
+                self.cache_hits += int(cached)
+                self.analyzed += int(not cached)
+                progress = (completed, total)
             elif kind == "finished":
-                dirty = False
+                progress = None
                 self._scan_finished(*data)
             elif kind == "mode_restore":
                 selected_path=self.current.path if self.current else None
@@ -51,12 +55,15 @@ class LifecycleMixin:
                     self._status("Saved ranking restored; no rescan")
                     self._save_settings()
             elif kind == "cancelled":
-                self._end_busy()
-                self._apply_keep()
+                self._finish_partial_scan()
                 self._status("Cancelled; partial results available")
-                dirty = False
+                progress = None
             elif kind == "failed":
-                self._end_busy()
+                progress = None
+                if self.scan_indices is not None:
+                    self._finish_partial_scan()
+                else:
+                    self._end_busy()
                 messagebox.showerror("Could not finish", data)
                 self._status("Ready")
             elif kind == "thumb_cached":
@@ -77,27 +84,60 @@ class LifecycleMixin:
                 self._set_thumbnail(*data)
             elif kind == "thumb_error":
                 self._set_thumbnail_error(*data)
+            elif kind == "sort_dates_partial":
+                token, dates = data
+                if token == self.sort_token:
+                    self.sort_dates.update(dates)
+                    self._update_date_filters()
+                    if self.sort_by.get() == "Capture date / time" or (hasattr(self, "date_filter") and (self.date_filter.get() != "All dates" or self.time_filter.get() != "Any time")):
+                        self._reorder_cards()
             elif kind == "sort_dates":
                 token,dates=data
                 if token==self.sort_token:
                     self.sort_task=None
                     self.sort_dates.update(dates)
                     self.sort_status.set("")
-                    if self.sort_by.get() in ("Capture date / time","File modified"):
+                    self._update_date_filters()
+                    if self.sort_by.get() in ("Capture date / time","File modified") or (hasattr(self, "date_filter") and (self.date_filter.get() != "All dates" or self.time_filter.get() != "Any time")):
                         self._reorder_cards()
                         self.root.after(60,self._ensure_visible)
-            elif kind == "preview":
-                token,result,image,info,*focus = data
+            elif kind == "inspection":
+                token, result, image = data
                 if token == self.preview_token:
-                    if focus:
-                        self.focus_boxes,self.focus_note=focus[0]
-                        info+="\n\nAutofocus: "+self.focus_note
-                    self.info_text.set(info)
-                    self._set_large_preview(result,image)
+                    self._set_large_preview(result, image)
+            elif kind == "preview":
+                token, result, image, info, focus, *rest = data
+                if rest and len(rest) == 2:
+                    cache_key, rgb_arr = rest
+                    if cache_key is not None and hasattr(self, "full_preview_cache"):
+                        self.full_preview_inflight.discard(cache_key)
+                        self.full_preview_cache[cache_key] = (image, rgb_arr, info, focus, None)
+                        self.full_preview_cache.move_to_end(cache_key)
+                        while len(self.full_preview_cache) > 10:
+                            self.full_preview_cache.popitem(last=False)
+                if token == self.preview_token:
+                    self.focus_boxes, self.focus_note = focus
+                    self.photo_details = info + "\n\nAutofocus: " + self.focus_note
+                    self._update_photo_info()
+                    if self.selected_image is not image:
+                        self._set_large_preview(result, image)
+                    else:
+                        self._refresh_focus_overlay()
+            elif kind == "prefetch":
+                cache_key, payload = data
+                self.full_preview_inflight.discard(cache_key)
+                if payload is not None and hasattr(self, "full_preview_cache"):
+                    self.full_preview_cache[cache_key] = payload
+                    self.full_preview_cache.move_to_end(cache_key)
+                    while len(self.full_preview_cache) > 10:
+                        self.full_preview_cache.popitem(last=False)
             elif kind == "histogram":
-                token,counts=data
-                if token==self.preview_token:
-                    self.histogram_data=counts
+                token, counts, *rest = data
+                if rest and rest[0] in getattr(self, "full_preview_cache", {}):
+                    entry = self.full_preview_cache[rest[0]]
+                    self.full_preview_cache[rest[0]] = (entry[0], entry[1], entry[2], entry[3], counts)
+                if token == self.preview_token:
+                    self.histogram_data = counts
                     self._draw_histogram()
             elif kind == "preview_error":
                 if data[0] == self.preview_token:
@@ -123,10 +163,12 @@ class LifecycleMixin:
                 messagebox.showinfo("Complete",data)
             elif kind == "stack_progress":
                 done,total,detail = data
+                if not self.progress.winfo_ismapped():
+                    self.progress.pack(fill="x", before=self.content)
                 self.progress.configure(maximum=max(1,total),value=done)
                 self._status(f"Stacking {done}/{total}: {detail}")
-        if dirty:
-            self._reorder_cards()
+        if progress is not None:
+            self._update_scan_progress(*progress)
         self.root.after(20,self._poll)
 
     def _status(self, state):
@@ -140,6 +182,9 @@ class LifecycleMixin:
         self.scan_button.state(["!disabled"])
         self.open_button.state(["!disabled"])
         self.cancel_button.state(["disabled"])
+        if hasattr(self, "progress") and self.progress.winfo_ismapped():
+            self.progress.pack_forget()
+        self._reorder_cards()
         self._cache_age()
 
     def _cancel(self):
@@ -156,6 +201,10 @@ class LifecycleMixin:
             messagebox.showinfo("Keep percentage", "Enter a number greater than 0 and up to 100.")
             return False
         self.keep_percent = value
+        if hasattr(self, "keep_slider_var") and abs(self.keep_slider_var.get() - value) > 0.4:
+            self.keep_slider_var.set(value)
+        if hasattr(self, "keep_slider"):
+            self.keep_slider.set(value)
         good = sorted((r.score for r in self.results if not r.error),reverse=True)
         self.cutoff = good[max(1,round(len(good)*value/100))-1] if good else float("inf")
         if refresh:
@@ -171,7 +220,16 @@ class LifecycleMixin:
         self.source = path
         self._load_review_state()
         self.collection.set("All photos")
+        self.custom_date_range = None
+        self.custom_time_range = None
+        self._last_date_filter = "All dates"
+        self._last_time_filter = "Any time"
+        if hasattr(self, "date_filter"):
+            self.date_filter.set("All dates")
+        if hasattr(self, "time_filter"):
+            self.time_filter.set("Any time")
         self._update_collections()
+        self._update_date_filters()
         self.compare_image=None
         self.sort_token+=1;self.sort_task=None;self.sort_dates.clear();self.sort_status.set("")
         self.reference_path = None

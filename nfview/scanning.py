@@ -1,20 +1,21 @@
 """Scanning functionality for NFView."""
 from __future__ import annotations
 import json
+import os
 import sys
 import threading
 from pathlib import Path
 from typing import Callable
 
 
-from nfview.resources import CACHE_FILENAME, CACHE_VERSION, SUPPORTED_EXTENSIONS
+from nfview.resources import CACHE_FILENAME, CACHE_VERSION, OUTPUT_MARKER, SUPPORTED_EXTENSIONS
 from nfview.models import ImageScore, ScanCancelled
 from nfview.imaging import _disk_circle, preview_for, sharpness_score, stacking_score
 
-def folder_signature(source, reference=None):
+def folder_signature(source, reference=None, paths=None):
     """File identity checks for UI session reuse; scoring cache remains version 3."""
     entries=[]
-    for path in discover_images(source):
+    for path in paths if paths is not None else discover_images(source):
         try:
             stat=path.stat()
             entries.append((str(path),stat.st_size,stat.st_mtime_ns))
@@ -26,9 +27,21 @@ def folder_signature(source, reference=None):
     return tuple(entries)
 
 def discover_images(source: Path) -> list[Path]:
-    return sorted(
-        path for path in source.rglob("*") if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
-    )
+    """Supported photos below ``source``.
+
+    Hidden folders (``.name``) and NFView copy destinations (folders holding
+    the output marker) are skipped so copied picks are never rescanned.
+    """
+    found: list[Path] = []
+    for directory, folders, files in os.walk(source):
+        folders[:] = [
+            name for name in folders
+            if not name.startswith(".") and not (Path(directory) / name / OUTPUT_MARKER).exists()
+        ]
+        for name in files:
+            if Path(name).suffix.lower() in SUPPORTED_EXTENSIONS:
+                found.append(Path(directory) / name)
+    return sorted(found)
 
 def _default_reference_path(paths: list[Path], cancel: threading.Event | None = None) -> Path:
     for path in paths:
@@ -71,8 +84,10 @@ def scan_folder(
     cancel: threading.Event | None = None,
     on_result: Callable[[ImageScore], None] | None = None,
     force: bool = False,
+    *,
+    paths: list[Path] | None = None,
 ) -> tuple[list[ImageScore], float]:
-    images = discover_images(source)
+    images = discover_images(source) if paths is None else paths
     if mode == "stacking" and images:
         if reference_path is None:
             reference_path = _default_reference_path(images, cancel)

@@ -14,7 +14,7 @@ from PIL import Image, ImageTk
 
 from nfview.resources import APP_ICON_ICO, APP_ICON_PNG, APP_NAME, CONFIG_FILENAME, SUPPORTED_EXTENSIONS
 from nfview.ui.app import PreviewApp
-from nfview.platform import configure_display
+from nfview.platform import configure_display, read_launch_config
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.scanning import scan_folder
 from nfview.stacking import stack_images
@@ -32,11 +32,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     configure_display()
     args = parse_args()
-    launch_config = Path(sys.executable if getattr(sys,"frozen",False) else Path(__file__).resolve().parent.parent / "image_screener.py").parent/CONFIG_FILENAME
-    try:
-        settings = json.loads(launch_config.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        settings = {}
+    settings = read_launch_config(CONFIG_FILENAME)
     options_with_value = {"--mode", "--reference", "--keep-percent", "--copy-to", "--stack-to"}
     remaining = iter(sys.argv[1:])
     explicit_folder = False
@@ -106,7 +102,7 @@ def main() -> int:
     if args.copy_to or args.stack_to:
         results, cutoff = scan_folder(args.source, args.keep_percent, mode=args.mode, reference_path=args.reference)
         if args.copy_to:
-            copied, skipped = copy_ranked_images(results, cutoff, args.copy_to)
+            copied, skipped = copy_ranked_images(results, cutoff, args.copy_to, source=args.source)
             export_report(results, cutoff, args.copy_to, args.mode)
             print(f"Copied {copied} selected images to {args.copy_to}; skipped {skipped} existing files.")
         if args.stack_to:

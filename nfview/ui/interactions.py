@@ -26,13 +26,10 @@ class InteractionsMixin:
         if self.view_var.get()=="grid":
             return
         self.filmstrip_visible=not self.filmstrip_visible
-        self.content.columnconfigure(0,minsize=round(220*self.display_scale) if self.filmstrip_visible else 0)
+        self._sync_panes()
         if self.filmstrip_visible:
-            self.film_panel.grid()
             self.root.after_idle(self._ensure_visible)
-        else:
-            self.film_panel.grid_remove()
-        self.filmstrip_text.set("⌄ Hide previews" if self.filmstrip_visible else "⌃ Show previews")
+        self.filmstrip_text.set("Hide strip" if self.filmstrip_visible else "Show strip")
         self._save_settings()
 
     def _hold_zoom_start(self,event):

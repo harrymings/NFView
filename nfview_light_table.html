@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Review, compare and rate photos in a local NFView light table."
+    />
+    <title>NFView · Light table</title>
+    <link rel="stylesheet" href="assets/light-table/studio.css" />
+  </head>
+  <body>
+    <header>
+      <div class="mast">
+        <div class="identity">
+          <i aria-hidden="true"></i><b>NFView</b><span>Light table</span>
+        </div>
+        <nav>
+          <a href="nfview_ui_template.html">Classic viewer</a
+          ><button id="import" class="accent">＋ Open photos</button
+          ><input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            id="files"
+            multiple
+            hidden
+          />
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="collection-head">
+        <div>
+          <h1 id="album">Earth from orbit</h1>
+          <div class="byline" id="subtitle">NASA image collection</div>
+        </div>
+        <div class="switch" aria-label="View">
+          <button id="single" aria-pressed="true">▣ &nbsp; Inspect</button
+          ><button id="compare" aria-pressed="false">◫ &nbsp; Compare</button>
+        </div>
+      </div>
+      <div class="desk">
+        <section class="workspace" aria-label="Photo preview">
+          <div id="stage">
+            <figure id="primary">
+              <img
+                id="photo"
+                src="assets/light-table/iss073e0511487.jpg"
+                alt="Namib Desert"
+              />
+              <figcaption>
+                <small id="position"></small>
+                <h2 id="title">Namib Desert</h2>
+              </figcaption>
+            </figure>
+            <figure id="secondary" hidden>
+              <img
+                id="refImage"
+                src="assets/light-table/iss069e025225.jpg"
+                alt=""
+              />
+              <figcaption>
+                <small>Reference</small>
+                <h2 id="refTitle"></h2>
+              </figcaption>
+            </figure>
+          </div>
+          <div class="tools">
+            <label
+              >Collection
+              <select id="filter">
+                <option value="all">All photos</option>
+                <option value="pick">Picks</option>
+                <option value="reject">Rejects</option>
+                <option value="unrated">Unreviewed</option>
+              </select></label
+            ><label id="refControl" hidden
+              >Reference
+              <select id="ref"></select></label
+            ><span class="spacer"></span
+            ><button id="prev" aria-label="Previous photo">Prev</button
+            ><button id="next" aria-label="Next photo">Next</button>
+          </div>
+          <div id="film" aria-label="Filmstrip"></div>
+        </section>
+        <aside>
+          <h2>Inspector</h2>
+          <section>
+            <h3>Review</h3>
+            <div class="flags">
+              <button id="pick">✓ &nbsp; Pick <kbd>P</kbd></button
+              ><button id="reject">× &nbsp; Reject <kbd>X</kbd></button>
+            </div>
+            <div class="stars" id="stars" aria-label="Star rating"></div>
+            <div id="status" role="status"></div>
+            <button class="link" id="undo" disabled>Undo last change</button>
+          </section>
+          <section>
+            <h3>Tonal range</h3>
+            <canvas
+              id="hist"
+              width="240"
+              height="62"
+              aria-label="Brightness histogram"
+            ></canvas>
+            <div class="limits">
+              <span>Shadows</span><span>Highlights</span>
+            </div>
+          </section>
+          <section>
+            <h3>File details</h3>
+            <dl>
+              <dt>Filename</dt>
+              <dd id="filename"></dd>
+              <dt>Dimensions</dt>
+              <dd id="dimensions"></dd>
+              <dt>Origin</dt>
+              <dd id="origin"></dd>
+            </dl>
+          </section>
+          <div class="export">
+            <span id="count"></span
+            ><button id="save">↓ &nbsp; Export review CSV</button>
+          </div>
+        </aside>
+      </div>
+      <footer>
+        <span
+          >← → &nbsp; Navigate &nbsp; / &nbsp; P X U &nbsp; Flag or clear &nbsp;
+          / &nbsp; 0 to 5 &nbsp; Rate</span
+        ><span id="credit">Photography by NASA</span>
+      </footer>
+      <noscript>Enable JavaScript to review photos.</noscript>
+    </main>
+    <script src="assets/light-table/samples.js"></script>
+    <script src="assets/light-table/studio.js"></script>
+  </body>
+</html>
