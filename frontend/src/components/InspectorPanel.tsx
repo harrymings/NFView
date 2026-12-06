@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ChevronLeft, ChevronRight, Lock, Pin, PinOff, Trash2, Unlock, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, Pin, PinOff, Star, Trash2, Unlock, X } from "lucide-react";
 import type { PhotoDetails, PhotoItem } from "../types/nfview";
 
 export interface InspectorPanelProps {
@@ -136,15 +136,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           type="button"
           onClick={onTogglePick}
           disabled={!photo}
-          title="Pick / Keep photo (P)"
+          title="Add to or remove from favourites (P)"
           className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-40 ${
             isPicked
-              ? "bg-tertiary/20 text-tertiary"
+              ? "bg-amber-300/15 text-amber-300"
               : "bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface"
           }`}
         >
-          <span className={`w-2 h-2 rounded-full ${isPicked ? "bg-tertiary" : "bg-tertiary/60"}`} />
-          <span>{isPicked ? "Picked" : "Pick"}</span>
+          <Star className={`w-3.5 h-3.5 ${isPicked ? "fill-current" : ""}`} />
+          <span>{isPicked ? "Favourited" : "Favourite"}</span>
         </button>
 
         <button

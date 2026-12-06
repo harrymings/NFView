@@ -8,7 +8,7 @@ export interface HelpModalProps {
 
 const SHORTCUTS: Array<[string, string]> = [
   ["← / → / ↑ / ↓", "Navigate photos"],
-  ["P / X / L", "Pick / Reject / Lock review choices"],
+  ["P / X / L", "Favourite / Reject / Lock review choices"],
   ["A / K / J / T", "Autofocus points / Focus Peaking / Clipping / Grid & Guides"],
   ["I", "Show or hide right inspector card"],
   ["C", "Pin reference A & toggle Swipe Compare"],

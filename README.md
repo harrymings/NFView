@@ -55,6 +55,7 @@ Pin a reference shot (`C`) and drag the center split divider to compare sharpnes
 - **Date, Time & Custom Range Filters**: Filter by capture day, time-of-day buckets (`Morning`, `Afternoon`, `Evening`, `Night`), individual hour slots, or **Custom date range…** / **Custom time range…** (including overnight ranges like `22:00`–`04:00`).
 - **Fast Previews & Full-Size RAW Support**: Uses native-resolution embedded camera JPEGs when they match RAW dimensions (including Nikon Z5 II HE/HE\* and D5600) and falls back to `rawpy` decoding when needed, backed by an LRU full-preview cache with adjacent prefetching.
 - **Safe Culling & Export**: Atomic `.part` copy export preserves subfolder structure, copies `.xmp`/`.pp3`/`.dop` sidecars, marks outputs with `.nfview-output`, and uses the OS Recycle Bin for deletions. Auto-detects Photoshop and reveals files directly in Windows Explorer (`Ctrl+E`).
+- **Favourites & Custom Lists**: Use the star in the top bar to add the current photo to any custom list, and the Inspector’s **Favourite** action to mark keepers. Star badges on thumbnails show list membership at a glance.
 
 ## Run the Windows Beta
 
@@ -81,13 +82,13 @@ npm run build
 
 1. Open a photo folder (`Ctrl+O`). Subfolders are scanned automatically (skipping hidden folders and `.nfview-output` exports).
 2. Open **Filter & Sharpness (`B`)** to tune your **Keep sharpest %** threshold, switch between Sharpness and Stacking mode, or filter by Collection, Date, Time, Custom Lists, and Sort order without rescanning.
-3. Review in **Loupe** or **Grid (`G`)** view, mark **Pick (`P`)**, **Reject (`X`)**, **Lock (`L`)**, drag a marquee box to inspect POI details, or pin/collapse panels to maximize canvas space.
+3. Review in **Loupe** or **Grid (`G`)** view, mark **Favourite (`P`)**, **Reject (`X`)**, **Lock (`L`)**, use the top-bar star to add the current photo to a chosen custom list, drag a marquee box to inspect POI details, or pin/collapse panels to maximize canvas space.
 4. Click **Export Picks** to copy recommended originals cleanly, **Photoshop** (or your configured editor in **Settings**) to edit, or **Show in Explorer (`Ctrl+E`)** to highlight the selected original.
 
 | Shortcut | Action |
 |---|---|
 | `←` / `→` / `↑` / `↓` | Previous / next photo |
-| `P` / `X` / `L` | Pick / Reject / Lock review choices |
+| `P` / `X` / `L` | Favourite / Reject / Lock review choices |
 | `A` / `K` / `J` / `T` | Toggle Autofocus overlay / Focus Peaking / Clipping / Grid & Guides |
 | `B` / `I` / `H` | Collapse or expand Left panel / Right Inspector / Filmstrip |
 | `C` | Pin reference A and start/end Swipe Compare |
@@ -108,7 +109,7 @@ The main viewer uses a native-size camera JPEG when it matches the RAW sensor di
 
 ## Cache and Settings
 
-Version-3 `.image-screener-cache.json` reuses scores for unchanged files. Thumbnail previews, capture dates, folder settings, and review choices are stored in `.image-screener-*` files beside the folder (app-wide settings fall back to `%LOCALAPPDATA%\NFView\settings.json`; browser layout state persists in `%LOCALAPPDATA%\NFView\studio-profile`). Keep `.image-screener-review.json` when moving a folder to retain Picks, Rejects, Locks, and Lists.
+Version-3 `.image-screener-cache.json` reuses scores for unchanged files. Thumbnail previews, capture dates, folder settings, and review choices are stored in `.image-screener-*` files beside the folder (app-wide settings fall back to `%LOCALAPPDATA%\NFView\settings.json`; browser layout state persists in `%LOCALAPPDATA%\NFView\studio-profile`). Keep `.image-screener-review.json` when moving a folder to retain Favourites, Rejects, Locks, and Lists.
 
 ## Command-Line Options
 

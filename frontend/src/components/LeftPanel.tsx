@@ -336,19 +336,22 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
         </form>
 
         {customListNames.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {customListNames.map((name) => (
-              <button
-                key={name}
-                type="button"
-                disabled={!hasSelection}
-                onClick={() => onAddToList(name)}
-                title="Add current photo to this list"
-                className="px-2 py-0.5 rounded-full bg-surface-bright/35 hover:bg-surface-bright/65 text-on-surface text-[11px] disabled:opacity-40"
-              >
-                + {name}
-              </button>
-            ))}
+          <div className="space-y-1">
+            <span className="block text-[10px] text-on-surface-variant">Add current photo to a list</span>
+            <div className="flex flex-wrap gap-1">
+              {customListNames.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={!hasSelection}
+                  onClick={() => onAddToList(name)}
+                  title={`Add current photo to ${name}`}
+                  className="px-2 py-0.5 rounded-full bg-surface-bright/45 hover:bg-primary-container/70 text-on-surface text-[11px] font-medium disabled:opacity-40"
+                >
+                  Add to {name}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

@@ -93,6 +93,16 @@ export function App() {
     [filteredPhotos, selectedPhoto]
   );
 
+  const selectedPhotoLists = useMemo(
+    () => selectedPhoto
+      ? Object.entries(review.lists)
+          .filter(([, keys]) => keys.includes(selectedPhoto.key))
+          .map(([name]) => name)
+          .sort()
+      : [],
+    [review.lists, selectedPhoto]
+  );
+
   useEffect(() => {
     if (!studio) return;
     if (selectedKey && !filteredPhotos.some((p) => p.key === selectedKey)) {
@@ -293,6 +303,8 @@ export function App() {
         recommendedCount={recommendedCount}
         viewMode={vp.viewMode}
         hasSelection={Boolean(selectedPhoto)}
+        customListNames={Object.keys(review.lists).sort()}
+        photoListNames={selectedPhotoLists}
         filterOpen={vp.viewMode === "loupe" ? vp.leftOpen : filterOpen}
         hasActiveFilters={hasActiveFilters}
         editorLabel={editorLabel}
@@ -313,6 +325,7 @@ export function App() {
         onOpenCustomize={() => setCustomizeOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenCopyModal={() => setCopyModalOpen(true)}
+        onAddPhotoToList={(name) => selectedPhoto && runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name })}
       />
 
       {vp.viewMode === "loupe" && (

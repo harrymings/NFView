@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import {
+  Check,
   ChevronDown,
   Copy,
   ExternalLink,
@@ -7,6 +8,7 @@ import {
   HelpCircle,
   RefreshCw,
   Settings,
+  Star,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -22,6 +24,8 @@ export interface TopBarProps {
   readonly recommendedCount: number;
   readonly viewMode: ViewMode;
   readonly hasSelection: boolean;
+  readonly customListNames: string[];
+  readonly photoListNames: string[];
   readonly filterOpen: boolean;
   readonly hasActiveFilters: boolean;
   readonly editorLabel: string;
@@ -36,6 +40,7 @@ export interface TopBarProps {
   readonly onOpenCustomize: () => void;
   readonly onOpenHelp: () => void;
   readonly onOpenCopyModal: () => void;
+  readonly onAddPhotoToList: (listName: string) => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -48,6 +53,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   recommendedCount,
   viewMode,
   hasSelection,
+  customListNames,
+  photoListNames,
   filterOpen,
   hasActiveFilters,
   editorLabel,
@@ -62,7 +69,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenCustomize,
   onOpenHelp,
   onOpenCopyModal,
+  onAddPhotoToList,
 }) => {
+  const [listMenuOpen, setListMenuOpen] = useState(false);
+
   return (
     <header className="fixed top-4 left-6 right-6 z-40 max-w-7xl mx-auto rounded-full bg-surface-container/70 liquid-glass px-5 py-2 flex items-center justify-between gap-3">
       {/* Left: Brand + Folder Pill + Rescan */}
@@ -162,6 +172,62 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right: External Actions + Inspector Toggle + Primary Export Pill */}
       <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          className="relative"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setListMenuOpen(false);
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setListMenuOpen((open) => !open)}
+            disabled={!hasSelection}
+            aria-label="Add photo to a collection"
+            aria-expanded={listMenuOpen}
+            title={photoListNames.length ? `Photo is in: ${photoListNames.join(", ")}. Add to another list` : "Add photo to a list"}
+            className={`flex items-center justify-center w-9 h-9 rounded-full transition-all active:scale-95 disabled:opacity-35 ${
+              photoListNames.length
+                ? "text-amber-300 bg-amber-300/10 hover:bg-amber-300/20"
+                : "text-on-surface-variant hover:text-amber-300 hover:bg-surface-bright/45"
+            }`}
+          >
+            <Star className={`w-4 h-4 ${photoListNames.length ? "fill-current" : ""}`} />
+          </button>
+          {listMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Choose a collection"
+              className="absolute left-1/2 top-full z-50 mt-2 w-52 -translate-x-1/2 rounded-2xl border border-white/10 bg-surface-container/95 liquid-glass p-2 shadow-2xl"
+            >
+              <span className="block px-2 py-1.5 text-[10px] font-semibold tracking-wider text-on-surface-variant">
+                ADD PHOTO TO A LIST
+              </span>
+              {customListNames.length ? customListNames.map((name) => {
+                const isMember = photoListNames.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    role="menuitem"
+                    disabled={isMember}
+                    onClick={() => {
+                      onAddPhotoToList(name);
+                      setListMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs text-on-surface hover:bg-surface-bright/50 disabled:opacity-60"
+                  >
+                    {isMember ? <Check className="w-3.5 h-3.5 text-tertiary" /> : <Star className="w-3.5 h-3.5 text-amber-300" />}
+                    <span className="flex-1 truncate">{name}</span>
+                    <span className="text-[10px] text-on-surface-variant">{isMember ? "Added" : "Add"}</span>
+                  </button>
+                );
+              }) : (
+                <p className="px-2.5 py-2 text-xs text-on-surface-variant">Create a list in Filter &amp; Sort first.</p>
+              )}
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onRevealExplorer}

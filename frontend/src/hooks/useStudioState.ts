@@ -23,11 +23,12 @@ export function useStudioState() {
       const next = await studioApi.getState();
       setStudio(next);
       if (!initializedRef.current) {
-        initializedRef.current = true;
-        if (next.initialKey && next.photos.some((p) => p.key === next.initialKey)) {
-          setSelectedKey(next.initialKey);
-        } else if (next.photos.length > 0) {
-          setSelectedKey(next.photos[0].key);
+        const initialPhoto = next.initialKey && next.photos.some((p) => p.key === next.initialKey)
+          ? next.initialKey
+          : next.photos[0]?.key;
+        if (initialPhoto) {
+          setSelectedKey(initialPhoto);
+          initializedRef.current = true;
         }
       }
     } catch {
@@ -196,6 +197,9 @@ export function useStudioState() {
       try {
         const res = await studioApi.reviewAction(body);
         setStudio((prev) => (prev ? { ...prev, review: res.review } : prev));
+        if (body.action === "add_to_list" && body.listName) {
+          notify(`★ Added to “${body.listName}”`, "info");
+        }
         return true;
       } catch (err) {
         notify(err instanceof Error ? err.message : "Review update failed.", "error");

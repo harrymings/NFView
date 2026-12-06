@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Lock, X } from "lucide-react";
+import { Check, Lock, Star, X } from "lucide-react";
 import { thumbUrl } from "../api/client";
 import type { PhotoItem } from "../types/nfview";
 
@@ -10,6 +10,7 @@ export interface PhotoCardProps {
   readonly isPicked: boolean;
   readonly isRejected: boolean;
   readonly isLocked: boolean;
+  readonly listNames: string[];
   readonly onSelect: (key: string) => void;
   readonly onDoubleClick: (key: string) => void;
 }
@@ -21,6 +22,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
   isPicked,
   isRejected,
   isLocked,
+  listNames,
   onSelect,
   onDoubleClick,
 }) => {
@@ -61,13 +63,22 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
               REF A
             </span>
           )}
+          {listNames.length > 0 && (
+            <span
+              title={`In list: ${listNames.join(", ")}`}
+              className="h-5 px-1.5 rounded-full bg-amber-300 text-amber-950 text-[10px] font-semibold flex items-center gap-1"
+            >
+              <Star className="w-2.5 h-2.5 fill-current" />
+              <span className="max-w-24 truncate">{listNames[0]}{listNames.length > 1 ? ` +${listNames.length - 1}` : ""}</span>
+            </span>
+          )}
         </div>
 
         <div className="absolute top-2 right-2">
           {isPicked ? (
             <span className="h-5 px-2 rounded-full bg-tertiary/20 backdrop-blur-md text-tertiary text-[10px] font-semibold flex items-center gap-1">
               <Check className="w-2.5 h-2.5" />
-              <span>Pick</span>
+              <span>Favourite</span>
             </span>
           ) : isRejected ? (
             <span className="h-5 px-2 rounded-full bg-error/20 backdrop-blur-md text-error text-[10px] font-semibold flex items-center gap-1">
