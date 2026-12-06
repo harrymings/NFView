@@ -243,7 +243,7 @@ export function App() {
       left: vp.leftOpen && vp.leftPinned ? 296 : 12,
       right: vp.rightOpen && vp.rightPinned ? 324 : 12,
       top: 76,
-      bottom: vp.showFilmstrip ? 142 : 68,
+      bottom: vp.showFilmstrip ? 88 : 16,
     }),
     [vp.leftOpen, vp.leftPinned, vp.rightOpen, vp.rightPinned, vp.showFilmstrip]
   );
@@ -266,6 +266,8 @@ export function App() {
           zoom={vp.zoom}
           pan={vp.pan}
           compareSplit={vp.compareSplit}
+          hasPrev={currentIndex > 0}
+          hasNext={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1}
           onZoomChange={(z, p) => {
             vp.setZoom(z);
             if (p) vp.setPan(p);
@@ -275,6 +277,8 @@ export function App() {
           onStageClick={vp.collapseUnpinnedPanels}
           onCompareSplitChange={vp.setCompareSplit}
           onCloseCompare={() => vp.setCompareKey(null)}
+          onPrev={() => stepSelection(-1)}
+          onNext={() => stepSelection(1)}
         />
       )}
 
@@ -332,6 +336,14 @@ export function App() {
           hasSelection={Boolean(selectedPhoto)}
           hasActiveFilters={hasActiveFilters}
           customListNames={Object.keys(review.lists).sort()}
+          showAf={vp.showAf}
+          showPeaking={vp.showPeaking}
+          showClipping={vp.showClipping}
+          showGrid={vp.showGrid}
+          compareActive={Boolean(vp.compareKey)}
+          toolMode={vp.toolMode}
+          zoomLabel={zoomLabel}
+          showFilmstrip={vp.showFilmstrip}
           onTogglePin={vp.toggleLeftPin}
           onCollapse={() => vp.setLeftOpen(false)}
           onExpand={() => vp.setLeftOpen(true)}
@@ -352,6 +364,15 @@ export function App() {
           onAddToList={(name) => {
             if (selectedPhoto) runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name });
           }}
+          onToggleAf={() => vp.setShowAf((v) => !v)}
+          onTogglePeaking={() => vp.setShowPeaking((v) => !v)}
+          onToggleClipping={() => vp.setShowClipping((v) => !v)}
+          onToggleGrid={() => vp.setShowGrid((v) => !v)}
+          onToggleCompare={toggleCompare}
+          onToggleToolMode={() => vp.setToolMode((t) => (t === "zoom" ? "pan" : "zoom"))}
+          onResetZoom={vp.resetView}
+          onOpenCustomize={() => setCustomizeOpen(true)}
+          onToggleFilmstrip={vp.toggleFilmstrip}
         />
       )}
 
@@ -418,7 +439,7 @@ export function App() {
         />
       )}
 
-      {/* 4. Floating Bottom Horizontal Filmstrip & Loupe Capsule (or Fullscreen Grid) */}
+      {/* 4. Floating Bottom Horizontal Filmstrip (or Fullscreen Grid) */}
       <Filmstrip
         photos={filteredPhotos}
         selectedKey={selectedPhoto?.key ?? null}
@@ -426,31 +447,11 @@ export function App() {
         review={review}
         viewMode={vp.viewMode}
         showFilmstrip={vp.showFilmstrip}
-        selectedName={selectedPhoto?.name ?? null}
-        hasPrev={currentIndex > 0}
-        hasNext={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1}
-        showAf={vp.showAf}
-        showPeaking={vp.showPeaking}
-        showClipping={vp.showClipping}
-        showGrid={vp.showGrid}
-        compareActive={Boolean(vp.compareKey)}
-        toolMode={vp.toolMode}
-        zoomLabel={zoomLabel}
         onSelect={selectByKey}
         onDoubleClickPhoto={(key) => {
           selectByKey(key);
           vp.setViewMode("loupe");
         }}
-        onPrev={() => stepSelection(-1)}
-        onNext={() => stepSelection(1)}
-        onToggleAf={() => vp.setShowAf((v) => !v)}
-        onTogglePeaking={() => vp.setShowPeaking((v) => !v)}
-        onToggleClipping={() => vp.setShowClipping((v) => !v)}
-        onToggleGrid={() => vp.setShowGrid((v) => !v)}
-        onToggleCompare={toggleCompare}
-        onToggleToolMode={() => vp.setToolMode((t) => (t === "zoom" ? "pan" : "zoom"))}
-        onResetZoom={vp.resetView}
-        onOpenCustomize={() => setCustomizeOpen(true)}
         onToggleFilmstrip={vp.toggleFilmstrip}
         onResetFilters={resetAllFilters}
       />

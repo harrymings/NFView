@@ -1,7 +1,23 @@
 import React, { useState } from "react";
-import { ChevronLeft, ChevronRight, Pin, PinOff, RotateCcw } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crosshair,
+  Grid,
+  Hand,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  SplitSquareHorizontal,
+  SunMedium,
+} from "lucide-react";
 import { CUSTOM_DATE_OPTION, CUSTOM_TIME_OPTION } from "../hooks/usePhotoFilter";
-import type { SortBy, SortOrder } from "../types/nfview";
+import type { SortBy, SortOrder, ToolMode } from "../types/nfview";
 
 export interface LeftPanelProps {
   readonly open: boolean;
@@ -23,6 +39,14 @@ export interface LeftPanelProps {
   readonly hasSelection: boolean;
   readonly hasActiveFilters: boolean;
   readonly customListNames: string[];
+  readonly showAf: boolean;
+  readonly showPeaking: boolean;
+  readonly showClipping: boolean;
+  readonly showGrid: boolean;
+  readonly compareActive: boolean;
+  readonly toolMode: ToolMode;
+  readonly zoomLabel: string;
+  readonly showFilmstrip: boolean;
   readonly onTogglePin: () => void;
   readonly onCollapse: () => void;
   readonly onExpand: () => void;
@@ -38,6 +62,15 @@ export interface LeftPanelProps {
   readonly onResetFilters: () => void;
   readonly onCreateList: (name: string) => void;
   readonly onAddToList: (name: string) => void;
+  readonly onToggleAf: () => void;
+  readonly onTogglePeaking: () => void;
+  readonly onToggleClipping: () => void;
+  readonly onToggleGrid: () => void;
+  readonly onToggleCompare: () => void;
+  readonly onToggleToolMode: () => void;
+  readonly onResetZoom: () => void;
+  readonly onOpenCustomize: () => void;
+  readonly onToggleFilmstrip: () => void;
 }
 
 export const LeftPanel: React.FC<LeftPanelProps> = ({
@@ -60,6 +93,14 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   hasSelection,
   hasActiveFilters,
   customListNames,
+  showAf,
+  showPeaking,
+  showClipping,
+  showGrid,
+  compareActive,
+  toolMode,
+  zoomLabel,
+  showFilmstrip,
   onTogglePin,
   onCollapse,
   onExpand,
@@ -75,6 +116,15 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   onResetFilters,
   onCreateList,
   onAddToList,
+  onToggleAf,
+  onTogglePeaking,
+  onToggleClipping,
+  onToggleGrid,
+  onToggleCompare,
+  onToggleToolMode,
+  onResetZoom,
+  onOpenCustomize,
+  onToggleFilmstrip,
 }) => {
   const [newListName, setNewListName] = useState("");
 
@@ -93,7 +143,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   }
 
   return (
-    <aside className="fixed left-6 top-20 z-30 w-[264px] max-h-[calc(100vh-13.5rem)] overflow-y-auto glass-scroll rounded-2xl bg-surface-container/65 liquid-glass p-4 flex flex-col gap-3.5 text-xs">
+    <aside className="fixed left-6 top-20 z-30 w-[264px] max-h-[calc(100vh-10.5rem)] overflow-y-auto glass-scroll rounded-2xl bg-surface-container/65 liquid-glass p-4 flex flex-col gap-3.5 text-xs">
       {/* Header with Pin & Collapse */}
       <div className="flex items-center justify-between -mt-0.5 pb-1 border-b border-white/[0.08]">
         <span className="text-[11px] font-semibold tracking-wider text-on-surface">
@@ -312,6 +362,130 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
             <span>Reset filters</span>
           </button>
         )}
+      </div>
+
+      {/* 3. Loupe Inspection & Overlay Tools */}
+      <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
+        <span className="block text-[11px] font-semibold tracking-wider text-on-surface-variant">
+          INSPECTION TOOLS
+        </span>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleAf}
+            title="Autofocus points (A)"
+            className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 ${
+              showAf
+                ? "bg-secondary/20 text-secondary"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40"
+            }`}
+          >
+            <Crosshair className="w-3.5 h-3.5 shrink-0" />
+            <span>AF</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onTogglePeaking}
+            title="Focus peaking (K)"
+            className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 ${
+              showPeaking
+                ? "bg-primary/20 text-primary"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>Peaking</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleClipping}
+            title="Highlight & Shadow Clipping (J)"
+            className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 ${
+              showClipping
+                ? "bg-error/20 text-error"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40"
+            }`}
+          >
+            <SunMedium className="w-3.5 h-3.5 shrink-0" />
+            <span>Clip</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleGrid}
+            title="Grid & Custom Guides (T)"
+            className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 ${
+              showGrid
+                ? "bg-surface-bright/75 text-on-surface"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40"
+            }`}
+          >
+            <Grid className="w-3.5 h-3.5 shrink-0" />
+            <span>Grid</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleCompare}
+            title="Swipe Compare (C)"
+            className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 ${
+              compareActive
+                ? "bg-primary-container text-on-primary-fixed font-semibold"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40"
+            }`}
+          >
+            <SplitSquareHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>{compareActive ? "End" : "Compare"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCustomize}
+            title="Customize AF/Peaking colors, Grid dimensions, Guides & Editor"
+            className="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40 flex items-center gap-1.5 transition-all active:scale-95"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>Settings</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleToolMode}
+            title={`Left-drag mode: ${toolMode} (click to switch)`}
+            className="flex-1 px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40 flex items-center justify-center gap-1.5 transition-all active:scale-95"
+          >
+            {toolMode === "pan" ? <Hand className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}
+            <span>{toolMode === "pan" ? "Pan" : "Zoom"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetZoom}
+            title="Click to reset zoom to Fit (0)"
+            className="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40 font-mono tabular-nums transition-all active:scale-95"
+          >
+            {zoomLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleFilmstrip}
+            title={showFilmstrip ? "Collapse thumbnail strip (H)" : "Expand thumbnail strip (H)"}
+            className={`px-2.5 py-1.5 rounded-xl flex items-center gap-1 transition-all active:scale-95 ${
+              showFilmstrip
+                ? "bg-surface-bright/65 text-on-surface"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40"
+            }`}
+          >
+            {showFilmstrip ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            <span>Strip</span>
+          </button>
+        </div>
       </div>
     </aside>
   );

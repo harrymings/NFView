@@ -97,11 +97,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   }
 
   return (
-    <aside className="fixed right-6 top-20 z-30 w-[292px] max-h-[calc(100vh-14.5rem)] overflow-y-auto glass-scroll rounded-2xl bg-surface-container/65 liquid-glass p-4 flex flex-col gap-3.5">
+    <aside className="fixed right-6 top-20 z-30 w-[292px] max-h-[calc(100vh-11.5rem)] overflow-y-auto glass-scroll rounded-2xl bg-surface-container/65 liquid-glass p-4 flex flex-col gap-3.5">
       {/* Header with Pin & Collapse */}
-      <div className="flex items-center justify-between -mt-0.5 pb-1 border-b border-white/[0.08]">
-        <span className="text-[11px] font-semibold tracking-wider text-on-surface">
-          INSPECTOR
+      <div className="flex items-center justify-between -mt-0.5 pb-1 border-b border-white/[0.08] gap-2">
+        <span
+          title={photo?.name ?? "Inspector"}
+          className="text-[11px] font-semibold tracking-wider text-on-surface font-mono truncate"
+        >
+          {photo?.name ?? "INSPECTOR"}
         </span>
         <div className="flex items-center gap-1">
           <button

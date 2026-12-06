@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { previewUrl, thumbUrl } from "../api/client";
 import type { OverlaySettings, PhotoDetails, PhotoItem, ToolMode } from "../types/nfview";
 import { clipGuideLine, hexToRgb } from "../utils/geometry";
@@ -25,12 +25,16 @@ export interface ViewportCanvasProps {
   readonly zoom: number;
   readonly pan: { x: number; y: number };
   readonly compareSplit: number;
+  readonly hasPrev: boolean;
+  readonly hasNext: boolean;
   readonly onZoomChange: (zoom: number, pan?: { x: number; y: number }) => void;
   readonly onPanChange: (pan: { x: number; y: number }) => void;
   readonly onResetView: () => void;
   readonly onStageClick?: () => void;
   readonly onCompareSplitChange: (split: number) => void;
   readonly onCloseCompare: () => void;
+  readonly onPrev: () => void;
+  readonly onNext: () => void;
 }
 
 export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
@@ -47,12 +51,16 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   zoom,
   pan,
   compareSplit,
+  hasPrev,
+  hasNext,
   onZoomChange,
   onPanChange,
   onResetView,
   onStageClick,
   onCompareSplitChange,
   onCloseCompare,
+  onPrev,
+  onNext,
 }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -826,6 +834,43 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               </div>
             </div>
           )}
+
+          {/* On-Preview Previous / Next Navigation Buttons */}
+          <button
+            type="button"
+            disabled={!hasPrev}
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasPrev) onPrev();
+            }}
+            style={{ left: `${safeInsets.left + 14}px`, top: `${rect.centerY}px` }}
+            title="Previous photo (←)"
+            aria-label="Previous photo"
+            className="fixed -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-surface-container/60 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/55 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center transition-all active:scale-95"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasNext}
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasNext) onNext();
+            }}
+            style={{ right: `${safeInsets.right + 14}px`, top: `${rect.centerY}px` }}
+            title="Next photo (→)"
+            aria-label="Next photo"
+            className="fixed -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-surface-container/60 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/55 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center transition-all active:scale-95"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
 
           {/* Interactive Zoom POI Navigator Minimap */}
           {minimapPoi && !comparePhoto && (
