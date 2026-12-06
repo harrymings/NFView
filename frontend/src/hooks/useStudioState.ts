@@ -52,6 +52,29 @@ export function useStudioState() {
   }, [studio?.busy, refreshState]);
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        studioApi.ping().catch(() => {});
+      }
+    };
+    const onUnload = () => {
+      try {
+        navigator.sendBeacon?.("/api/shutdown", "{}");
+      } catch {
+        // ignore
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("beforeunload", onUnload);
+    window.addEventListener("pagehide", onUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("beforeunload", onUnload);
+      window.removeEventListener("pagehide", onUnload);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!selectedKey) {
       setDetails(null);
       return;

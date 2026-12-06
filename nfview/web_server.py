@@ -985,6 +985,47 @@ def _apply_native_window_icon(stop_event: threading.Event) -> list[int]:
     return list(dict.fromkeys(handles))
 
 
+def _has_nfview_window() -> bool:
+    """Return True on Windows when any visible Chromium --app window titled NFView exists."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
+    enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [enum_proc_type, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+
+    title_buf = ctypes.create_unicode_buffer(256)
+    class_buf = ctypes.create_unicode_buffer(128)
+    found = False
+
+    @enum_proc_type
+    def _visit(hwnd: int, _lparam: int) -> bool:
+        nonlocal found
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        user32.GetClassNameW(hwnd, class_buf, 128)
+        if class_buf.value != "Chrome_WidgetWin_1":
+            return True
+        user32.GetWindowTextW(hwnd, title_buf, 256)
+        t = title_buf.value
+        if t == "NFView" or t.startswith("NFView ") or t.startswith("NFView-") or t.startswith("NFView —"):
+            found = True
+            return False
+        return True
+
+    user32.EnumWindows(_visit, 0)
+    return found
+
+
 def launch_studio_app(
     source: Path,
     keep_percent: float = 60.0,
@@ -1024,6 +1065,9 @@ def launch_studio_app(
                         "--disable-component-extensions-with-background-pages",
                         "--disable-default-apps",
                         "--disable-sync",
+                        "--disable-background-timer-throttling",
+                        "--disable-backgrounding-occluded-windows",
+                        "--disable-renderer-backgrounding",
                         "--disable-features=TranslateUI",
                     ]
                 )
@@ -1031,8 +1075,8 @@ def launch_studio_app(
                 # Wait until app window closes or shutdown requested
                 while not shutdown_event.is_set():
                     if browser_proc.poll() is not None:
-                        # Handle case where Edge delegates to existing Edge process and exits immediately
-                        if time.monotonic() - state.last_ping > 6.0:
+                        # Handle case where Edge delegates to existing Edge process or throttles background pings
+                        if time.monotonic() - state.last_ping > 15.0 and not _has_nfview_window():
                             break
                     time.sleep(0.4)
             else:
