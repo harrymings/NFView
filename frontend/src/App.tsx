@@ -1,0 +1,510 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CopyExportModal } from "./components/CopyExportModal";
+import { CustomizeModal } from "./components/CustomizeModal";
+import { CustomRangeModal } from "./components/CustomRangeModal";
+import { Filmstrip } from "./components/Filmstrip";
+import { FilterPopover } from "./components/FilterPopover";
+import { HelpModal } from "./components/HelpModal";
+import { InspectorPanel } from "./components/InspectorPanel";
+import { LeftPanel } from "./components/LeftPanel";
+import { TopBar } from "./components/TopBar";
+import { ViewportCanvas } from "./components/ViewportCanvas";
+import { usePhotoFilter } from "./hooks/usePhotoFilter";
+import { useStudioState } from "./hooks/useStudioState";
+import { useViewportControls } from "./hooks/useViewportControls";
+import { formatMinutes } from "./utils/geometry";
+
+export function App() {
+  const {
+    studio,
+    selectedKey,
+    setSelectedKey,
+    details,
+    loadingDetails,
+    toast,
+    notify,
+    preloadNeighbor,
+    chooseFolder,
+    rescan,
+    cancelScan,
+    setKeepPercent,
+    setMode,
+    updateSettings,
+    runReviewAction,
+    revealInExplorer,
+    openInEditor,
+    deletePhoto,
+  } = useStudioState();
+
+  const photos = studio?.photos ?? [];
+  const review = studio?.review ?? { favourites: [], rejected: [], locked: [], lists: {} };
+  const settings = studio?.settings ?? {
+    af_color: "#30d158",
+    peaking_color: "#e6b94c",
+    grid_cols: 3,
+    grid_rows: 3,
+    grid_width: 1,
+    grid_color: "#d4d4d4",
+    custom_guides: [],
+    editor_path: "",
+  };
+
+  const {
+    collection,
+    setCollection,
+    collectionOptions,
+    dateFilter,
+    setDateFilter,
+    dateOptions,
+    timeFilter,
+    setTimeFilter,
+    timeOptions,
+    customDateRange,
+    setCustomDateRange,
+    customTimeRange,
+    setCustomTimeRange,
+    sortBy,
+    setSortBy,
+    sortOrder,
+    setSortOrder,
+    filteredPhotos,
+    resetAllFilters,
+  } = usePhotoFilter(photos, review);
+
+  const vp = useViewportControls();
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [rangeModalMode, setRangeModalMode] = useState<"date" | "time" | null>(null);
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  const selectedPhoto = useMemo(
+    () => filteredPhotos.find((p) => p.key === selectedKey) ?? photos.find((p) => p.key === selectedKey) ?? null,
+    [filteredPhotos, photos, selectedKey]
+  );
+
+  const comparePhoto = useMemo(
+    () => (vp.compareKey ? photos.find((p) => p.key === vp.compareKey) ?? null : null),
+    [photos, vp.compareKey]
+  );
+
+  const currentIndex = useMemo(
+    () => (selectedPhoto ? filteredPhotos.findIndex((p) => p.key === selectedPhoto.key) : -1),
+    [filteredPhotos, selectedPhoto]
+  );
+
+  useEffect(() => {
+    if (!studio) return;
+    if (selectedKey && !filteredPhotos.some((p) => p.key === selectedKey)) {
+      setSelectedKey(filteredPhotos[0]?.key ?? null);
+    }
+  }, [filteredPhotos, selectedKey, setSelectedKey, studio]);
+
+  useEffect(() => {
+    if (currentIndex < 0) return;
+    preloadNeighbor(filteredPhotos[currentIndex + 1]?.key ?? null);
+    preloadNeighbor(filteredPhotos[currentIndex - 1]?.key ?? null);
+  }, [currentIndex, filteredPhotos, preloadNeighbor]);
+
+  const selectByKey = useCallback(
+    (key: string) => {
+      setSelectedKey(key);
+      vp.resetView();
+    },
+    [setSelectedKey, vp]
+  );
+
+  const stepSelection = useCallback(
+    (delta: number) => {
+      if (filteredPhotos.length === 0) return;
+      const idx = currentIndex < 0 ? 0 : Math.max(0, Math.min(filteredPhotos.length - 1, currentIndex + delta));
+      selectByKey(filteredPhotos[idx].key);
+    },
+    [filteredPhotos, currentIndex, selectByKey]
+  );
+
+  const toggleCompare = useCallback(() => {
+    if (vp.compareKey) {
+      vp.setCompareKey(null);
+      return;
+    }
+    if (!selectedPhoto) return;
+    vp.setCompareKey(selectedPhoto.key);
+    vp.setCompareSplit(0.5);
+    if (vp.viewMode === "grid") vp.setViewMode("loupe");
+    if (filteredPhotos.length > 1) {
+      const nextIdx = (Math.max(0, currentIndex) + 1) % filteredPhotos.length;
+      selectByKey(filteredPhotos[nextIdx].key);
+    }
+  }, [vp, selectedPhoto, filteredPhotos, currentIndex, selectByKey]);
+
+  const handleDeleteCurrent = useCallback(() => {
+    if (!selectedPhoto) return;
+    if (review.locked.includes(selectedPhoto.key)) {
+      notify("Unlock this photo before moving it to the Recycle Bin.", "error");
+      return;
+    }
+    if (window.confirm(`Move "${selectedPhoto.name}" to the Windows Recycle Bin?`)) {
+      deletePhoto(selectedPhoto.key);
+    }
+  }, [selectedPhoto, review.locked, notify, deletePhoto]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) {
+        if (e.key === "Escape") target.blur();
+        return;
+      }
+
+      if (e.ctrlKey && (e.key === "o" || e.key === "O")) {
+        e.preventDefault();
+        chooseFolder();
+      } else if (e.ctrlKey && (e.key === "e" || e.key === "E")) {
+        e.preventDefault();
+        if (selectedPhoto) revealInExplorer(selectedPhoto.key);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        stepSelection(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        stepSelection(1);
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        vp.zoomBy(1.25);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        vp.zoomBy(1 / 1.25);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        vp.resetView();
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setHelpOpen((o) => !o);
+      } else if (e.key === "Escape") {
+        if (filterOpen) setFilterOpen(false);
+        else if (customizeOpen) setCustomizeOpen(false);
+        else if (rangeModalMode) setRangeModalMode(null);
+        else if (copyModalOpen) setCopyModalOpen(false);
+        else if (helpOpen) setHelpOpen(false);
+        else if (!vp.collapseUnpinnedPanels()) setSelectedKey(null);
+      } else if (e.key === "Delete") {
+        e.preventDefault();
+        handleDeleteCurrent();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === "p" && selectedPhoto) runReviewAction({ action: "pick", key: selectedPhoto.key });
+        else if (lower === "x" && selectedPhoto) runReviewAction({ action: "reject", key: selectedPhoto.key });
+        else if (lower === "l" && selectedPhoto) runReviewAction({ action: "lock", key: selectedPhoto.key });
+        else if (lower === "a") vp.setShowAf((v) => !v);
+        else if (lower === "k") vp.setShowPeaking((v) => !v);
+        else if (lower === "j") vp.setShowClipping((v) => !v);
+        else if (lower === "t") vp.setShowGrid((v) => !v);
+        else if (lower === "i") vp.toggleRightOpen();
+        else if (lower === "b") vp.toggleLeftOpen();
+        else if (lower === "h") vp.toggleFilmstrip();
+        else if (lower === "c") toggleCompare();
+        else if (lower === "g") vp.setViewMode((m) => (m === "loupe" ? "grid" : "loupe"));
+        else if (lower === "s") rescan(false);
+        else if (lower === "f") setCollection((c) => (c === "Recommended" ? "All photos" : "Recommended"));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    chooseFolder,
+    revealInExplorer,
+    selectedPhoto,
+    stepSelection,
+    vp,
+    filterOpen,
+    customizeOpen,
+    rangeModalMode,
+    copyModalOpen,
+    helpOpen,
+    setSelectedKey,
+    handleDeleteCurrent,
+    runReviewAction,
+    toggleCompare,
+    rescan,
+    setCollection,
+  ]);
+
+  const recommendedCount = useMemo(() => photos.filter((p) => p.recommended).length, [photos]);
+  const hasActiveFilters = collection !== "All photos" || dateFilter !== "All dates" || timeFilter !== "Any time";
+  const editorLabel = settings.editor_path
+    ? settings.editor_path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "Editor"
+    : "Photoshop";
+  const zoomLabel = Math.abs(vp.zoom - 1) < 0.02 ? "Fit" : `${Math.round(vp.zoom * 100)}%`;
+
+  const safeInsets = useMemo(
+    () => ({
+      left: vp.leftOpen && vp.leftPinned ? 296 : 12,
+      right: vp.rightOpen && vp.rightPinned ? 324 : 12,
+      top: 76,
+      bottom: vp.showFilmstrip ? 142 : 68,
+    }),
+    [vp.leftOpen, vp.leftPinned, vp.rightOpen, vp.rightPinned, vp.showFilmstrip]
+  );
+
+  return (
+    <div className="fixed inset-0 w-screen h-screen bg-surface-container-lowest text-on-surface overflow-hidden">
+      {/* 1. Non-Blocking Inset-Aware Photo Stage */}
+      {vp.viewMode === "loupe" && (
+        <ViewportCanvas
+          photo={selectedPhoto}
+          details={details}
+          comparePhoto={comparePhoto}
+          settings={settings}
+          safeInsets={safeInsets}
+          showAf={vp.showAf}
+          showPeaking={vp.showPeaking}
+          showClipping={vp.showClipping}
+          showGrid={vp.showGrid}
+          toolMode={vp.toolMode}
+          zoom={vp.zoom}
+          pan={vp.pan}
+          compareSplit={vp.compareSplit}
+          onZoomChange={(z, p) => {
+            vp.setZoom(z);
+            if (p) vp.setPan(p);
+          }}
+          onPanChange={vp.setPan}
+          onResetView={vp.resetView}
+          onStageClick={vp.collapseUnpinnedPanels}
+          onCompareSplitChange={vp.setCompareSplit}
+          onCloseCompare={() => vp.setCompareKey(null)}
+        />
+      )}
+
+      {/* 2. Floating Top Liquid Glass Bar */}
+      <TopBar
+        folderName={studio?.folderName ?? "NFView"}
+        folderPath={studio?.folder ?? ""}
+        busy={studio?.busy ?? false}
+        scanDone={studio?.scanDone ?? 0}
+        scanTotal={studio?.scanTotal ?? 0}
+        totalCount={photos.length}
+        recommendedCount={recommendedCount}
+        viewMode={vp.viewMode}
+        hasSelection={Boolean(selectedPhoto)}
+        filterOpen={vp.viewMode === "loupe" ? vp.leftOpen : filterOpen}
+        hasActiveFilters={hasActiveFilters}
+        editorLabel={editorLabel}
+        editorPathHint={settings.editor_path || studio?.detectedEditor || ""}
+        onChooseFolder={chooseFolder}
+        onRescan={() => rescan(false)}
+        onCancelScan={cancelScan}
+        onViewModeChange={vp.setViewMode}
+        onToggleFilterPopover={() => {
+          if (vp.viewMode === "loupe") {
+            vp.toggleLeftOpen();
+          } else {
+            setFilterOpen((o) => !o);
+          }
+        }}
+        onRevealExplorer={() => selectedPhoto && revealInExplorer(selectedPhoto.key)}
+        onOpenEditor={() => selectedPhoto && openInEditor(selectedPhoto.key)}
+        onOpenCustomize={() => setCustomizeOpen(true)}
+        onOpenHelp={() => setHelpOpen(true)}
+        onOpenCopyModal={() => setCopyModalOpen(true)}
+      />
+
+      {vp.viewMode === "loupe" && (
+        <LeftPanel
+          open={vp.leftOpen}
+          pinned={vp.leftPinned}
+          keepPercent={studio?.keepPercent ?? 60}
+          recommendedCount={recommendedCount}
+          totalCount={photos.length}
+          shownCount={filteredPhotos.length}
+          busy={studio?.busy ?? false}
+          mode={studio?.mode ?? "sharpness"}
+          collection={collection}
+          collectionOptions={collectionOptions}
+          dateFilter={dateFilter}
+          dateOptions={dateOptions}
+          timeFilter={timeFilter}
+          timeOptions={timeOptions}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          hasSelection={Boolean(selectedPhoto)}
+          hasActiveFilters={hasActiveFilters}
+          customListNames={Object.keys(review.lists).sort()}
+          onTogglePin={vp.toggleLeftPin}
+          onCollapse={() => vp.setLeftOpen(false)}
+          onExpand={() => vp.setLeftOpen(true)}
+          onKeepPercentChange={setKeepPercent}
+          onModeChange={setMode}
+          onCollectionChange={setCollection}
+          onDateSelect={setDateFilter}
+          onTimeSelect={setTimeFilter}
+          onSortByChange={setSortBy}
+          onToggleSortOrder={() => setSortOrder((o) => (o === "Descending" ? "Ascending" : "Descending"))}
+          onOpenCustomDate={() => setRangeModalMode("date")}
+          onOpenCustomTime={() => setRangeModalMode("time")}
+          onResetFilters={resetAllFilters}
+          onCreateList={async (name) => {
+            const ok = await runReviewAction({ action: "create_list", listName: name });
+            if (ok) setCollection(`List: ${name}`);
+          }}
+          onAddToList={(name) => {
+            if (selectedPhoto) runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name });
+          }}
+        />
+      )}
+
+      <FilterPopover
+        open={vp.viewMode === "grid" && filterOpen}
+        keepPercent={studio?.keepPercent ?? 60}
+        recommendedCount={recommendedCount}
+        totalCount={photos.length}
+        shownCount={filteredPhotos.length}
+        busy={studio?.busy ?? false}
+        collection={collection}
+        collectionOptions={collectionOptions}
+        dateFilter={dateFilter}
+        dateOptions={dateOptions}
+        timeFilter={timeFilter}
+        timeOptions={timeOptions}
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        hasSelection={Boolean(selectedPhoto)}
+        customListNames={Object.keys(review.lists).sort()}
+        onKeepPercentChange={setKeepPercent}
+        onCollectionChange={setCollection}
+        onDateSelect={setDateFilter}
+        onTimeSelect={setTimeFilter}
+        onSortByChange={setSortBy}
+        onToggleSortOrder={() => setSortOrder((o) => (o === "Descending" ? "Ascending" : "Descending"))}
+        onOpenCustomDate={() => {
+          setFilterOpen(false);
+          setRangeModalMode("date");
+        }}
+        onOpenCustomTime={() => {
+          setFilterOpen(false);
+          setRangeModalMode("time");
+        }}
+        onResetFilters={resetAllFilters}
+        onCreateList={async (name) => {
+          const ok = await runReviewAction({ action: "create_list", listName: name });
+          if (ok) setCollection(`List: ${name}`);
+        }}
+        onAddToList={(name) => {
+          if (selectedPhoto) runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name });
+        }}
+        onClose={() => setFilterOpen(false)}
+      />
+
+      {/* 3. Detached Floating Right Glass Inspector */}
+      {vp.viewMode === "loupe" && (
+        <InspectorPanel
+          open={vp.rightOpen}
+          pinned={vp.rightPinned}
+          photo={selectedPhoto}
+          details={details}
+          loadingDetails={loadingDetails}
+          isPicked={Boolean(selectedPhoto && review.favourites.includes(selectedPhoto.key))}
+          isRejected={Boolean(selectedPhoto && review.rejected.includes(selectedPhoto.key))}
+          isLocked={Boolean(selectedPhoto && review.locked.includes(selectedPhoto.key))}
+          onTogglePin={vp.toggleRightPin}
+          onCollapse={() => vp.setRightOpen(false)}
+          onExpand={() => vp.setRightOpen(true)}
+          onTogglePick={() => selectedPhoto && runReviewAction({ action: "pick", key: selectedPhoto.key })}
+          onToggleReject={() => selectedPhoto && runReviewAction({ action: "reject", key: selectedPhoto.key })}
+          onToggleLock={() => selectedPhoto && runReviewAction({ action: "lock", key: selectedPhoto.key })}
+          onDeletePhoto={handleDeleteCurrent}
+        />
+      )}
+
+      {/* 4. Floating Bottom Horizontal Filmstrip & Loupe Capsule (or Fullscreen Grid) */}
+      <Filmstrip
+        photos={filteredPhotos}
+        selectedKey={selectedPhoto?.key ?? null}
+        compareKey={vp.compareKey}
+        review={review}
+        viewMode={vp.viewMode}
+        showFilmstrip={vp.showFilmstrip}
+        selectedName={selectedPhoto?.name ?? null}
+        hasPrev={currentIndex > 0}
+        hasNext={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1}
+        showAf={vp.showAf}
+        showPeaking={vp.showPeaking}
+        showClipping={vp.showClipping}
+        showGrid={vp.showGrid}
+        compareActive={Boolean(vp.compareKey)}
+        toolMode={vp.toolMode}
+        zoomLabel={zoomLabel}
+        onSelect={selectByKey}
+        onDoubleClickPhoto={(key) => {
+          selectByKey(key);
+          vp.setViewMode("loupe");
+        }}
+        onPrev={() => stepSelection(-1)}
+        onNext={() => stepSelection(1)}
+        onToggleAf={() => vp.setShowAf((v) => !v)}
+        onTogglePeaking={() => vp.setShowPeaking((v) => !v)}
+        onToggleClipping={() => vp.setShowClipping((v) => !v)}
+        onToggleGrid={() => vp.setShowGrid((v) => !v)}
+        onToggleCompare={toggleCompare}
+        onToggleToolMode={() => vp.setToolMode((t) => (t === "zoom" ? "pan" : "zoom"))}
+        onResetZoom={vp.resetView}
+        onOpenCustomize={() => setCustomizeOpen(true)}
+        onToggleFilmstrip={vp.toggleFilmstrip}
+        onResetFilters={resetAllFilters}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 px-4 py-2 rounded-full liquid-glass text-xs font-medium transition-all ${
+            toast.kind === "error"
+              ? "bg-error/20 text-error"
+              : "bg-surface-container/85 text-on-surface"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+
+      {/* Modals */}
+      <CustomizeModal
+        open={customizeOpen}
+        settings={settings}
+        detectedEditor={studio?.detectedEditor ?? ""}
+        onClose={() => setCustomizeOpen(false)}
+        onSave={updateSettings}
+      />
+
+      <CustomRangeModal
+        mode={rangeModalMode}
+        initialDateRange={customDateRange}
+        initialTimeRange={customTimeRange}
+        onClose={() => setRangeModalMode(null)}
+        onApplyDate={(range) => {
+          setCustomDateRange(range);
+          setDateFilter(`Custom: ${range.from}..${range.to}`);
+        }}
+        onApplyTime={(range) => {
+          setCustomTimeRange(range);
+          setTimeFilter(`Custom: ${formatMinutes(range.fromMin)}–${formatMinutes(range.toMin)}`);
+        }}
+      />
+
+      <CopyExportModal
+        open={copyModalOpen}
+        sourceFolder={studio?.folder ?? ""}
+        folderName={studio?.folderName ?? "photos"}
+        recommendedCount={recommendedCount}
+        mode={studio?.mode ?? "sharpness"}
+        onClose={() => setCopyModalOpen(false)}
+        onCopied={(msg) => notify(msg, "info")}
+      />
+
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+    </div>
+  );
+}
+
+export default App;

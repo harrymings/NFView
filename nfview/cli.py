@@ -18,6 +18,7 @@ from nfview.platform import configure_display, read_launch_config
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.scanning import scan_folder
 from nfview.stacking import stack_images
+from nfview.web_server import launch_studio_app, resolve_web_dist
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Rank images by focus sharpness without deleting originals.")
@@ -27,13 +28,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--keep-percent", type=float, default=60, help="Keep the sharpest percentage (default: 60).")
     parser.add_argument("--copy-to", type=Path, help="Copy selected originals to this folder. Omit for a dry run.")
     parser.add_argument("--stack-to", type=Path, help="Create an aligned median TIFF from the selected stacking frames.")
+    parser.add_argument("--ui", choices=("auto", "studio", "classic"), default="auto", help="Launch 2026 Obsidian Studio React UI or Classic Tkinter UI.")
+    parser.add_argument("--port", type=int, default=0, help="Port for Studio UI local server (default: auto).")
+    parser.add_argument("--no-browser", action="store_true", help="Run Studio UI server without opening a desktop window.")
     return parser.parse_args()
 
 def main() -> int:
     configure_display()
     args = parse_args()
     settings = read_launch_config(CONFIG_FILENAME)
-    options_with_value = {"--mode", "--reference", "--keep-percent", "--copy-to", "--stack-to"}
+    options_with_value = {"--mode", "--reference", "--keep-percent", "--copy-to", "--stack-to", "--ui", "--port"}
     remaining = iter(sys.argv[1:])
     explicit_folder = False
     def supplied(option):
@@ -117,6 +121,17 @@ def main() -> int:
                 reference_path=args.reference,
             )
             print(f"Stacked {aligned} images and rejected {rejected}; saved to {args.stack_to}")
+    use_studio = args.ui == "studio" or (args.ui == "auto" and (resolve_web_dist() / "index.html").is_file())
+    if use_studio:
+        return launch_studio_app(
+            args.source,
+            args.keep_percent,
+            args.mode,
+            args.reference,
+            initial_photo=initial_photo,
+            port=args.port,
+            open_window=not args.no_browser,
+        )
     app = PreviewApp(args.source, args.keep_percent, args.mode, args.reference)
     app.initial_photo = initial_photo
     app.run()

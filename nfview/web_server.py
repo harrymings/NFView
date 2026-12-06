@@ -1,0 +1,1062 @@
+"""Local HTTP + JSON API server bridging the NFView Python RAW engine to the React Obsidian Studio UI."""
+from __future__ import annotations
+
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import math
+import mimetypes
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+import webbrowser
+
+import numpy as np
+from PIL import Image
+
+from nfview.exporting import copy_ranked_images, export_report
+from nfview.imaging import full_image_for, preview_for
+from nfview.metadata import format_metadata_text, read_capture_timestamp, read_photo_metadata, recorded_focus_boxes
+from nfview.models import ImageScore
+from nfview.platform import find_photoshop, open_in_photoshop, read_launch_config, reveal_in_explorer, write_launch_config
+from nfview.resources import CONFIG_FILENAME, SUPPORTED_EXTENSIONS
+from nfview.scanning import discover_images, scan_folder
+from nfview.ui.collections import _move_to_recycle_bin
+
+
+DEFAULT_OVERLAY_SETTINGS: dict[str, Any] = {
+    "af_color": "#30d158",
+    "peaking_color": "#e6b94c",
+    "grid_cols": 3,
+    "grid_rows": 3,
+    "grid_width": 1,
+    "grid_color": "#d4d4d4",
+    "custom_guides": [],
+    "editor_path": "",
+}
+
+
+def _resolve_assets_dir() -> Path:
+    """Locate bundled nfview/assets directory (supports source checkout & PyInstaller _MEIPASS)."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "nfview" / "assets")
+        candidates.append(Path(meipass) / "assets")
+    candidates.append(Path(__file__).resolve().parent / "assets")
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return candidates[-1]
+
+
+def resolve_web_dist() -> Path:
+    """Locate compiled React frontend assets (supports source checkout & PyInstaller _MEIPASS)."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "nfview" / "web_dist")
+        candidates.append(Path(meipass) / "web_dist")
+    candidates.append(Path(__file__).resolve().parent / "web_dist")
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    return candidates[-1]
+
+
+def _encode_jpeg(image: Image.Image, quality: int = 88) -> bytes:
+    buf = io.BytesIO()
+    rgb = image.convert("RGB") if image.mode != "RGB" else image
+    rgb.save(buf, format="JPEG", quality=quality)
+    return buf.getvalue()
+
+
+_DIALOG_LOCK = threading.Lock()
+
+
+def _choose_directory_native(title: str, initial_dir: Path | None = None) -> Path | None:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    with _DIALOG_LOCK:
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        root.update_idletasks()
+        try:
+            chosen = filedialog.askdirectory(
+                parent=root,
+                title=title,
+                initialdir=str(initial_dir) if (initial_dir and initial_dir.is_dir()) else None,
+            )
+        finally:
+            root.destroy()
+        return Path(chosen) if chosen else None
+
+
+class StudioState:
+    """Thread-safe controller owning scan, preview cache, metadata, and review state."""
+
+    def __init__(
+        self,
+        source: Path,
+        keep_percent: float = 60.0,
+        mode: str = "sharpness",
+        reference_path: Path | None = None,
+        initial_photo: Path | None = None,
+    ) -> None:
+        self.source = source.resolve()
+        self.keep_percent = float(keep_percent)
+        self.mode = mode
+        self.reference_path = reference_path
+        self.initial_photo = initial_photo
+        self.lock = threading.RLock()
+        self.closed = False
+
+        self.results: list[ImageScore] = []
+        self.cutoff = float("inf")
+        self.busy = False
+        self.scan_done = 0
+        self.scan_total = 0
+        self.status_message = "Ready"
+        self.cancel_event = threading.Event()
+        self.scan_token = 0
+        self.dates_token = 0
+
+        self.sort_dates: dict[Path, tuple[float, float]] = {}
+        self.favourites: set[str] = set()
+        self.rejected: set[str] = set()
+        self.locked: set[str] = set()
+        self.custom_lists: dict[str, set[str]] = {}
+        self.settings: dict[str, Any] = {}
+
+        self.thumb_mem: OrderedDict[tuple[Path, int, int], bytes] = OrderedDict()
+        self.preview_mem: OrderedDict[tuple[Path, int, int], tuple[bytes, dict[str, Any]]] = OrderedDict()
+        self.decode_pool = ThreadPoolExecutor(max_workers=2)
+        self.last_ping = time.monotonic()
+
+        self._load_folder_config()
+        self._load_review_state()
+
+    def photo_key(self, path: Path) -> str:
+        try:
+            return path.relative_to(self.source).as_posix()
+        except ValueError:
+            return str(path)
+
+    def resolve_photo(self, rel_key: str) -> Path:
+        if not rel_key:
+            raise ValueError("Missing photo key.")
+        root_resolved = self.source.resolve()
+        candidate = (root_resolved / rel_key).resolve()
+        if not candidate.is_relative_to(root_resolved):
+            raise PermissionError("Path outside active folder.")
+        if not candidate.is_file():
+            raise FileNotFoundError(rel_key)
+        return candidate
+
+    def _load_folder_config(self) -> None:
+        merged = dict(DEFAULT_OVERLAY_SETTINGS)
+        launch_cfg = read_launch_config(CONFIG_FILENAME)
+        if isinstance(launch_cfg, dict):
+            merged.update(launch_cfg)
+        try:
+            folder_cfg = json.loads((self.source / CONFIG_FILENAME).read_text(encoding="utf-8"))
+            if isinstance(folder_cfg, dict):
+                merged.update(folder_cfg)
+        except (OSError, ValueError):
+            pass
+        self.settings = merged
+
+    def _save_settings(self) -> None:
+        with self.lock:
+            self.settings.update(
+                last_folder=str(self.source),
+                keep_percent=self.keep_percent,
+                mode=self.mode,
+            )
+            payload = dict(self.settings)
+            target = self.source / CONFIG_FILENAME
+        folder_saved = True
+        try:
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            tmp.replace(target)
+        except OSError:
+            folder_saved = False
+        write_launch_config(CONFIG_FILENAME, payload, skip=target if folder_saved else None)
+
+    def _load_review_state(self) -> None:
+        with self.lock:
+            try:
+                state = json.loads((self.source / ".image-screener-review.json").read_text(encoding="utf-8"))
+                self.favourites = set(state.get("favourites", []))
+                self.rejected = set(state.get("rejected", []))
+                self.locked = set(state.get("locked", []))
+                self.custom_lists = {
+                    name: set(members)
+                    for name, members in state.get("lists", {}).items()
+                    if isinstance(members, list)
+                }
+            except (OSError, ValueError, TypeError, AttributeError):
+                self.favourites = set()
+                self.rejected = set()
+                self.locked = set()
+                self.custom_lists = {}
+
+    def _save_review_state(self) -> None:
+        with self.lock:
+            state = {
+                "version": 1,
+                "favourites": sorted(self.favourites),
+                "rejected": sorted(self.rejected),
+                "locked": sorted(self.locked),
+                "lists": {name: sorted(members) for name, members in self.custom_lists.items()},
+            }
+            target = self.source / ".image-screener-review.json"
+        try:
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
+            tmp.replace(target)
+        except OSError:
+            pass
+
+    def start_scan(self, force: bool = False) -> None:
+        with self.lock:
+            if self.busy:
+                return
+            if not self.source.is_dir():
+                self.status_message = "Folder unavailable"
+                return
+            self.busy = True
+            cancel_event = threading.Event()
+            self.cancel_event = cancel_event
+            self.scan_done = 0
+            self.scan_total = 0
+            self.scan_token += 1
+            token = self.scan_token
+            self.dates_token += 1
+            dates_tok = self.dates_token
+            self.results = []
+            self.cutoff = float("inf")
+            self.status_message = "Scanning folder…"
+            source = self.source
+            keep = self.keep_percent
+            mode = self.mode
+            reference = self.reference_path
+
+        def scan_worker() -> None:
+            try:
+                paths = discover_images(source)
+                with self.lock:
+                    if token != self.scan_token or self.closed:
+                        return
+                    self.results = [ImageScore(p, float("-inf")) for p in paths]
+                    self.scan_total = len(paths)
+                    index_map = {p: idx for idx, p in enumerate(paths)}
+                threading.Thread(target=self._load_dates_worker, args=(dates_tok, paths), daemon=True).start()
+
+                def on_progress(completed: int, total: int, _cached: bool) -> None:
+                    with self.lock:
+                        if token == self.scan_token:
+                            self.scan_done = completed
+                            self.scan_total = total
+                            self.status_message = f"Scanning {completed}/{total}"
+
+                def on_result(res: ImageScore) -> None:
+                    with self.lock:
+                        if token == self.scan_token and res.path in index_map:
+                            self.results[index_map[res.path]] = res
+
+                results, cutoff = scan_folder(
+                    source,
+                    keep,
+                    on_progress,
+                    mode,
+                    reference,
+                    cancel=cancel_event,
+                    on_result=on_result,
+                    force=force,
+                    paths=paths,
+                )
+                with self.lock:
+                    if token == self.scan_token:
+                        self.results = results
+                        self.cutoff = cutoff
+                        self.busy = False
+                        self.status_message = "Ready"
+            except Exception as exc:
+                with self.lock:
+                    if token == self.scan_token:
+                        self.results = [r for r in self.results if not r.pending]
+                        self.recompute_cutoff_locked()
+                        self.busy = False
+                        self.status_message = f"Ready ({exc})" if cancel_event.is_set() else f"Error: {exc}"
+
+        threading.Thread(target=scan_worker, daemon=True).start()
+
+    def _load_dates_worker(self, token: int, paths: list[Path]) -> None:
+        dates_file = self.source / ".image-screener-dates.json"
+        try:
+            saved = json.loads(dates_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        updated = dict(saved) if isinstance(saved, dict) else {}
+        batch: dict[Path, tuple[float, float]] = {}
+        for idx, path in enumerate(paths, 1):
+            if self.closed or token != self.dates_token:
+                return
+            try:
+                st = path.stat()
+                modified = st.st_mtime
+                sig = [st.st_size, st.st_mtime_ns]
+            except OSError:
+                modified = 0.0
+                sig = None
+            key = self.photo_key(path)
+            cached = updated.get(key, {})
+            if (
+                isinstance(cached, dict)
+                and sig is not None
+                and cached.get("signature") == sig
+                and isinstance(cached.get("taken"), (int, float))
+            ):
+                taken = float(cached["taken"])
+            else:
+                parsed = read_capture_timestamp(path)
+                taken = float(parsed) if parsed is not None else modified
+                updated[key] = {"signature": sig, "taken": taken}
+            batch[path] = (taken, modified)
+            if len(batch) >= 80 or idx == len(paths):
+                with self.lock:
+                    if token == self.dates_token:
+                        self.sort_dates.update(batch)
+                batch = {}
+        if token == self.dates_token and not self.closed:
+            try:
+                tmp = dates_file.with_suffix(".tmp")
+                tmp.write_text(json.dumps(updated), encoding="utf-8")
+                tmp.replace(dates_file)
+            except OSError:
+                pass
+
+    def recompute_cutoff_locked(self) -> None:
+        good = sorted(
+            (r.score for r in self.results if not r.error and not r.pending and math.isfinite(r.score)),
+            reverse=True,
+        )
+        if good:
+            idx = max(1, round(len(good) * self.keep_percent / 100.0)) - 1
+            self.cutoff = good[min(idx, len(good) - 1)]
+        else:
+            self.cutoff = float("inf")
+
+    def open_folder(self, folder: Path) -> None:
+        resolved = folder.resolve()
+        if not resolved.is_dir():
+            raise FileNotFoundError(f"Folder not found: {resolved}")
+        with self.lock:
+            self.cancel_event.set()
+            self.busy = False
+            self.source = resolved
+            self.initial_photo = None
+            self.sort_dates.clear()
+            self.thumb_mem.clear()
+            self.preview_mem.clear()
+        self._load_folder_config()
+        self._load_review_state()
+        self._save_settings()
+        self.start_scan(force=False)
+
+    def set_keep_percent(self, value: float) -> None:
+        if not (0 < value <= 100):
+            raise ValueError("Keep percentage must be between 0 and 100.")
+        with self.lock:
+            self.keep_percent = float(value)
+            self.recompute_cutoff_locked()
+        self._save_settings()
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in ("sharpness", "stacking"):
+            raise ValueError("Invalid mode.")
+        with self.lock:
+            changed = mode != self.mode
+            self.mode = mode
+            if changed:
+                self.cancel_event.set()
+                self.busy = False
+        if changed:
+            self._save_settings()
+            self.start_scan(force=False)
+
+    def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        with self.lock:
+            for key in ("af_color", "peaking_color", "grid_color", "editor_path"):
+                if key in patch and isinstance(patch[key], str):
+                    self.settings[key] = patch[key].strip()
+            for key, lo, hi, default in (
+                ("grid_cols", 2, 20, 3),
+                ("grid_rows", 2, 20, 3),
+                ("grid_width", 1, 4, 1),
+            ):
+                if key in patch:
+                    try:
+                        self.settings[key] = max(lo, min(hi, int(patch[key])))
+                    except (TypeError, ValueError):
+                        self.settings[key] = default
+            if "custom_guides" in patch and isinstance(patch["custom_guides"], list):
+                cleaned: list[dict[str, Any]] = []
+                for g in patch["custom_guides"]:
+                    if isinstance(g, dict):
+                        try:
+                            cleaned.append(
+                                {
+                                    "x": round(max(0.0, min(100.0, float(g.get("x", 50.0)))), 2),
+                                    "y": round(max(0.0, min(100.0, float(g.get("y", 50.0)))), 2),
+                                    "angle": round(max(-180.0, min(180.0, float(g.get("angle", 0.0)))), 2),
+                                    "color": str(g.get("color", "#38b6ff")),
+                                }
+                            )
+                        except (TypeError, ValueError):
+                            pass
+                self.settings["custom_guides"] = cleaned
+        self._save_settings()
+        return self.get_overlay_settings()
+
+    def get_overlay_settings(self) -> dict[str, Any]:
+        with self.lock:
+            return {
+                "af_color": str(self.settings.get("af_color", "#30d158")),
+                "peaking_color": str(self.settings.get("peaking_color", "#e6b94c")),
+                "grid_cols": max(2, min(20, int(self.settings.get("grid_cols", 3)))),
+                "grid_rows": max(2, min(20, int(self.settings.get("grid_rows", 3)))),
+                "grid_width": max(1, min(4, int(self.settings.get("grid_width", 1)))),
+                "grid_color": str(self.settings.get("grid_color", "#d4d4d4")),
+                "custom_guides": list(self.settings.get("custom_guides", [])),
+                "editor_path": str(self.settings.get("editor_path", "")),
+            }
+
+    def review_action(self, body: dict[str, Any]) -> dict[str, Any]:
+        action = str(body.get("action", ""))
+        key = str(body.get("key", ""))
+        list_name = str(body.get("listName", "")).strip()
+        with self.lock:
+            if action in ("pick", "reject", "add_to_list", "remove_from_list") and key in self.locked:
+                raise PermissionError("Photo is locked. Unlock it before changing review choices.")
+            if action == "pick":
+                if key in self.favourites:
+                    self.favourites.remove(key)
+                else:
+                    self.favourites.add(key)
+                    self.rejected.discard(key)
+            elif action == "reject":
+                if key in self.rejected:
+                    self.rejected.remove(key)
+                else:
+                    self.rejected.add(key)
+                    self.favourites.discard(key)
+            elif action == "lock":
+                if key in self.locked:
+                    self.locked.remove(key)
+                else:
+                    self.locked.add(key)
+            elif action == "create_list":
+                if not list_name or len(list_name) > 60:
+                    raise ValueError("Use a list name between 1 and 60 characters.")
+                if any(n.casefold() == list_name.casefold() for n in self.custom_lists):
+                    raise ValueError("A list with that name already exists.")
+                self.custom_lists[list_name] = set()
+            elif action == "add_to_list":
+                if list_name not in self.custom_lists:
+                    raise ValueError("Custom list not found.")
+                self.custom_lists[list_name].add(key)
+            elif action == "remove_from_list":
+                if list_name in self.custom_lists:
+                    self.custom_lists[list_name].discard(key)
+            elif action == "rename_list":
+                new_name = str(body.get("newName", "")).strip()
+                if list_name not in self.custom_lists or not new_name or len(new_name) > 60:
+                    raise ValueError("Invalid list name.")
+                if any(n.casefold() == new_name.casefold() and n != list_name for n in self.custom_lists):
+                    raise ValueError("A list with that name already exists.")
+                self.custom_lists[new_name] = self.custom_lists.pop(list_name)
+            elif action == "delete_list":
+                if list_name not in self.custom_lists:
+                    raise ValueError("List not found.")
+                if self.custom_lists[list_name] & self.locked:
+                    raise PermissionError("Unlock locked photos inside this list before deleting it.")
+                del self.custom_lists[list_name]
+            else:
+                raise ValueError(f"Unknown review action: {action}")
+        self._save_review_state()
+        return self.review_payload()
+
+    def review_payload(self) -> dict[str, Any]:
+        with self.lock:
+            return {
+                "favourites": sorted(self.favourites),
+                "rejected": sorted(self.rejected),
+                "locked": sorted(self.locked),
+                "lists": {name: sorted(members) for name, members in sorted(self.custom_lists.items())},
+            }
+
+    def state_payload(self) -> dict[str, Any]:
+        with self.lock:
+            cutoff_val = None if self.cutoff == float("inf") else self.cutoff
+            photos = []
+            for r in self.results:
+                key = self.photo_key(r.path)
+                dates = self.sort_dates.get(r.path)
+                if dates is not None:
+                    taken, mtime = dates
+                else:
+                    try:
+                        mtime = r.path.stat().st_mtime
+                    except OSError:
+                        mtime = 0.0
+                    taken = mtime
+                photos.append(
+                    {
+                        "key": key,
+                        "name": r.path.name,
+                        "score": None if (r.score == float("-inf") or r.error) else float(r.score),
+                        "scoreLabel": r.score_label,
+                        "pending": bool(r.pending),
+                        "error": r.error or "",
+                        "recommended": bool((not r.error) and cutoff_val is not None and r.score >= cutoff_val),
+                        "timestamp": float(taken),
+                        "mtime": float(mtime),
+                    }
+                )
+            initial_key = self.photo_key(self.initial_photo) if self.initial_photo else None
+            return {
+                "folder": str(self.source),
+                "folderName": self.source.name or str(self.source),
+                "busy": self.busy,
+                "scanDone": self.scan_done,
+                "scanTotal": self.scan_total,
+                "statusMessage": self.status_message,
+                "keepPercent": self.keep_percent,
+                "cutoff": cutoff_val,
+                "mode": self.mode,
+                "initialKey": initial_key,
+                "detectedEditor": str(find_photoshop() or ""),
+                "settings": self.get_overlay_settings(),
+                "review": self.review_payload(),
+                "photos": photos,
+            }
+
+    def get_thumbnail_bytes(self, rel_key: str) -> bytes:
+        path = self.resolve_photo(rel_key)
+        st = path.stat()
+        cache_key = (path, st.st_size, st.st_mtime_ns)
+        with self.lock:
+            mem = self.thumb_mem.get(cache_key)
+            if mem is not None:
+                self.thumb_mem.move_to_end(cache_key)
+                return mem
+
+        cache_root = self.source / ".image-screener-previews"
+        digest = hashlib.sha256(repr((path, st.st_size, st.st_mtime_ns, "web360")).encode("utf-8")).hexdigest()
+        disk_path = cache_root / f"{digest}.jpg"
+        try:
+            data = disk_path.read_bytes()
+        except OSError:
+            rgb = preview_for(path, 360)
+            img = Image.fromarray(rgb)
+            img.thumbnail((360, 240), Image.Resampling.LANCZOS)
+            data = _encode_jpeg(img, quality=86)
+            try:
+                cache_root.mkdir(exist_ok=True)
+                tmp = disk_path.with_name(f"{digest}.{os.getpid()}.{threading.get_ident()}.tmp")
+                tmp.write_bytes(data)
+                tmp.replace(disk_path)
+            except OSError:
+                pass
+
+        with self.lock:
+            self.thumb_mem[cache_key] = data
+            self.thumb_mem.move_to_end(cache_key)
+            while len(self.thumb_mem) > 360:
+                self.thumb_mem.popitem(last=False)
+        return data
+
+    def _get_full_entry(self, rel_key: str) -> tuple[bytes, dict[str, Any]]:
+        path = self.resolve_photo(rel_key)
+        st = path.stat()
+        cache_key = (path, st.st_size, st.st_mtime_ns)
+        with self.lock:
+            hit = self.preview_mem.get(cache_key)
+            if hit is not None:
+                self.preview_mem.move_to_end(cache_key)
+                return hit
+
+        pixels, source_label = full_image_for(path)
+        image = Image.fromarray(pixels)
+        rgb = pixels if (pixels.ndim == 3 and pixels.shape[2] == 3 and pixels.dtype == np.uint8) else np.asarray(image.convert("RGB"))
+        jpeg_bytes = _encode_jpeg(image, quality=92)
+
+        meta = read_photo_metadata(path)
+        focus_boxes, focus_note = recorded_focus_boxes(path, image.size, meta=meta)
+        sample = rgb[::4, ::4]
+        hist = [np.bincount(sample[:, :, ch].ravel(), minlength=256).tolist() for ch in range(3)]
+
+        exp_time = meta.get("exposure_time")
+        shutter_str = (
+            f"1/{round(1 / exp_time)} s"
+            if isinstance(exp_time, (int, float)) and 0 < exp_time < 1
+            else (f"{exp_time:g} s" if isinstance(exp_time, (int, float)) else "")
+        )
+        dt_raw = str(meta.get("datetime", "") or "")
+        captured_str = (dt_raw[:10].replace(":", "-") + dt_raw[10:]) if len(dt_raw) >= 10 else dt_raw
+
+        details = {
+            "key": rel_key,
+            "width": int(image.size[0]),
+            "height": int(image.size[1]),
+            "source": source_label,
+            "fileSizeMb": round(st.st_size / (1024 * 1024), 1),
+            "metadataText": format_metadata_text(meta),
+            "metadata": {
+                "captured": captured_str,
+                "camera": str(meta.get("model", "") or ""),
+                "lens": str(meta.get("lens", "") or ""),
+                "focalLength": f"{meta['focal_length']:g} mm" if meta.get("focal_length") is not None else "",
+                "focusMode": str(meta.get("focus_mode", "") or ""),
+                "aperture": f"f/{meta['fnumber']:g}" if meta.get("fnumber") is not None else "",
+                "shutter": shutter_str,
+                "iso": str(meta["iso"]) if meta.get("iso") is not None else "",
+            },
+            "focusBoxes": [list(b) for b in focus_boxes],
+            "focusNote": focus_note,
+            "histogram": {"r": hist[0], "g": hist[1], "b": hist[2]},
+        }
+        entry = (jpeg_bytes, details)
+        with self.lock:
+            self.preview_mem[cache_key] = entry
+            self.preview_mem.move_to_end(cache_key)
+            while len(self.preview_mem) > 10:
+                self.preview_mem.popitem(last=False)
+        return entry
+
+    def get_preview_bytes(self, rel_key: str) -> bytes:
+        return self._get_full_entry(rel_key)[0]
+
+    def get_details(self, rel_key: str) -> dict[str, Any]:
+        return self._get_full_entry(rel_key)[1]
+
+    def delete_photo(self, rel_key: str) -> None:
+        path = self.resolve_photo(rel_key)
+        with self.lock:
+            if rel_key in self.locked:
+                raise PermissionError("Unlock this photo before moving it to the Recycle Bin.")
+        _move_to_recycle_bin(str(path.resolve()))
+        with self.lock:
+            self.favourites.discard(rel_key)
+            self.rejected.discard(rel_key)
+            for members in self.custom_lists.values():
+                members.discard(rel_key)
+            self.results = [r for r in self.results if r.path != path]
+            self.recompute_cutoff_locked()
+        self._save_review_state()
+
+    def copy_recommended(self, parent_dir: str, folder_name: str, include_reports: bool) -> dict[str, Any]:
+        parent = Path(parent_dir).expanduser().resolve()
+        if not parent.is_dir():
+            raise ValueError("Choose an existing parent folder.")
+        name = folder_name.strip()
+        reserved = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+        if (
+            not name
+            or name in (".", "..")
+            or name.split(".")[0].upper() in reserved
+            or any(c in name for c in '<>:"/\\|?*')
+            or name.endswith((".", " "))
+        ):
+            raise ValueError("Enter a valid folder name without special characters.")
+        destination = (parent / name).resolve()
+        if destination.exists():
+            raise ValueError("That destination folder already exists.")
+        if destination == self.source or self.source in destination.parents:
+            raise ValueError("Choose a destination outside the active photo folder.")
+
+        with self.lock:
+            results = list(self.results)
+            cutoff = self.cutoff
+            mode = self.mode
+            source = self.source
+
+        copied, skipped = copy_ranked_images(results, cutoff, destination, source=source)
+        reports: list[str] = []
+        if include_reports:
+            try:
+                reports = [str(p) for p in export_report(results, cutoff, destination, mode)]
+            except OSError:
+                reports = []
+        return {
+            "copied": copied,
+            "skipped": skipped,
+            "destination": str(destination),
+            "reports": reports,
+        }
+
+    def close(self) -> None:
+        self.closed = True
+        self.cancel_event.set()
+        self.decode_pool.shutdown(wait=False, cancel_futures=True)
+
+
+def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, threading.Event]:
+    """Build the threaded local HTTP server serving the React bundle + JSON/media API."""
+    web_dist = resolve_web_dist()
+    shutdown_event = threading.Event()
+
+    class StudioHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def _send_json(self, code: int, payload: Any) -> None:
+            raw = json.dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _send_bytes(self, code: int, content_type: str, data: bytes, cache_control: str = "no-store") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", cache_control)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _read_json(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            parsed = json.loads(raw.decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else {}
+
+        def do_GET(self) -> None:
+            state.last_ping = time.monotonic()
+            parsed = urlparse(self.path)
+            route = parsed.path
+            qs = parse_qs(parsed.query)
+            key = qs.get("key", [""])[0]
+
+            try:
+                if route == "/api/state":
+                    self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/thumb":
+                    data = state.get_thumbnail_bytes(key)
+                    self._send_bytes(HTTPStatus.OK, "image/jpeg", data, "private, max-age=3600")
+                    return
+                if route == "/api/preview":
+                    data = state.get_preview_bytes(key)
+                    self._send_bytes(HTTPStatus.OK, "image/jpeg", data, "private, max-age=300")
+                    return
+                if route == "/api/details":
+                    self._send_json(HTTPStatus.OK, state.get_details(key))
+                    return
+                if route in ("/favicon.ico", "/NFView.png"):
+                    asset_name = "NFView.ico" if route == "/favicon.ico" else "NFView.png"
+                    mime = "image/x-icon" if route == "/favicon.ico" else "image/png"
+                    candidate = web_dist / route.lstrip("/")
+                    if not candidate.is_file():
+                        candidate = _resolve_assets_dir() / asset_name
+                    if candidate.is_file():
+                        self._send_bytes(HTTPStatus.OK, mime, candidate.read_bytes(), "public, max-age=86400")
+                        return
+
+                # Serve compiled React static files
+                rel = route.lstrip("/") or "index.html"
+                target = (web_dist / rel).resolve()
+                if not target.is_relative_to(web_dist.resolve()) or not target.is_file():
+                    target = web_dist / "index.html"
+                if not target.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Studio web bundle not found. Run npm run build in frontend/."})
+                    return
+                ctype, _ = mimetypes.guess_type(str(target))
+                if target.suffix == ".webmanifest":
+                    ctype = "application/manifest+json"
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    ctype or "application/octet-stream",
+                    target.read_bytes(),
+                    "no-cache" if target.name == "index.html" else "public, max-age=86400",
+                )
+            except PermissionError as err:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(err)})
+            except FileNotFoundError as err:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": str(err)})
+            except (ValueError, OSError) as err:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+
+        def do_POST(self) -> None:
+            state.last_ping = time.monotonic()
+            route = urlparse(self.path).path
+            try:
+                body = self._read_json()
+                if route == "/api/ping":
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+                if route == "/api/shutdown":
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    shutdown_event.set()
+                    return
+                if route == "/api/scan":
+                    if body.get("action") == "cancel":
+                        state.cancel_event.set()
+                        self._send_json(HTTPStatus.OK, {"ok": True})
+                    else:
+                        state.start_scan(force=bool(body.get("force", False)))
+                        self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/keep-percent":
+                    state.set_keep_percent(float(body.get("keepPercent", state.keep_percent)))
+                    self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/mode":
+                    state.set_mode(str(body.get("mode", "sharpness")))
+                    self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/settings":
+                    updated = state.update_settings(body)
+                    self._send_json(HTTPStatus.OK, {"settings": updated})
+                    return
+                if route == "/api/review":
+                    review = state.review_action(body)
+                    self._send_json(HTTPStatus.OK, {"review": review})
+                    return
+                if route == "/api/folder/choose":
+                    chosen = _choose_directory_native("Choose photo folder", state.source)
+                    if chosen is not None:
+                        state.open_folder(chosen)
+                    self._send_json(HTTPStatus.OK, {"chosen": str(chosen) if chosen else None, "state": state.state_payload()})
+                    return
+                if route == "/api/folder/open":
+                    state.open_folder(Path(str(body.get("path", ""))))
+                    self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/choose-directory":
+                    initial = Path(str(body.get("initialDir", state.source.parent)))
+                    chosen = _choose_directory_native("Choose destination parent folder", initial)
+                    self._send_json(HTTPStatus.OK, {"path": str(chosen) if chosen else None})
+                    return
+                if route == "/api/reveal":
+                    target = state.resolve_photo(str(body.get("key", "")))
+                    reveal_in_explorer(target)
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+                if route == "/api/open-editor":
+                    target = state.resolve_photo(str(body.get("key", "")))
+                    editor = state.get_overlay_settings().get("editor_path", "")
+                    if editor:
+                        ed_path = Path(editor)
+                        if not ed_path.is_file():
+                            raise FileNotFoundError("Configured external editor could not be found.")
+                        subprocess.Popen([str(ed_path), str(target.resolve())])
+                    else:
+                        open_in_photoshop(target)
+                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    return
+                if route == "/api/delete":
+                    state.delete_photo(str(body.get("key", "")))
+                    self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/copy":
+                    summary = state.copy_recommended(
+                        str(body.get("parentDir", state.source.parent)),
+                        str(body.get("folderName", "")),
+                        bool(body.get("includeReports", False)),
+                    )
+                    self._send_json(HTTPStatus.OK, summary)
+                    return
+
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown API endpoint: {route}"})
+            except PermissionError as err:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(err)})
+            except FileNotFoundError as err:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": str(err)})
+            except (ValueError, OSError, TypeError, RuntimeError) as err:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+
+    server = ThreadingHTTPServer((host, port), StudioHandler)
+    return server, shutdown_event
+
+
+def _find_chromium_app_browser() -> Path | None:
+    if sys.platform != "win32":
+        return None
+    candidates = [
+        Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        Path(os.environ.get("ProgramFiles", "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        Path(os.environ.get("ProgramFiles", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        Path(os.environ.get("ProgramFiles(x86)", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+    ]
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def _apply_native_window_icon(stop_event: threading.Event) -> list[int]:
+    """Inject crisp high-DPI native ICO handles onto the Edge/Chrome --app window on Windows."""
+    if sys.platform != "win32":
+        return []
+    ico_path = _resolve_assets_dir() / "NFView.ico"
+    if not ico_path.is_file():
+        return []
+
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.LoadImageW.restype = wintypes.HANDLE
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.SendMessageW.restype = wintypes.LPARAM
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
+    enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [enum_proc_type, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+
+    IMAGE_ICON = 1
+    LR_LOADFROMFILE = 0x0010
+    LR_DEFAULTSIZE = 0x0040
+    WM_SETICON = 0x0080
+    ICON_SMALL = 0
+    ICON_BIG = 1
+
+    hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 256, 256, LR_LOADFROMFILE)
+    if not hicon_big:
+        hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+    hicon_small = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 32, 32, LR_LOADFROMFILE) or hicon_big
+    handles = [int(h) for h in (hicon_big, hicon_small) if h]
+    if not handles:
+        return []
+
+    def _worker() -> None:
+        title_buf = ctypes.create_unicode_buffer(256)
+        class_buf = ctypes.create_unicode_buffer(128)
+        deadline = time.monotonic() + 12.0
+        while not stop_event.is_set() and time.monotonic() < deadline:
+            @enum_proc_type
+            def _visit(hwnd: int, _lparam: int) -> bool:
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                user32.GetClassNameW(hwnd, class_buf, 128)
+                if class_buf.value != "Chrome_WidgetWin_1":
+                    return True
+                user32.GetWindowTextW(hwnd, title_buf, 256)
+                t = title_buf.value
+                if t == "NFView" or t.startswith("NFView ") or t.startswith("NFView-") or t.startswith("NFView —"):
+                    if hicon_big:
+                        user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big)
+                    if hicon_small:
+                        user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
+                return True
+
+            user32.EnumWindows(_visit, 0)
+            stop_event.wait(0.25)
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return list(dict.fromkeys(handles))
+
+
+def launch_studio_app(
+    source: Path,
+    keep_percent: float = 60.0,
+    mode: str = "sharpness",
+    reference_path: Path | None = None,
+    initial_photo: Path | None = None,
+    port: int = 0,
+    open_window: bool = True,
+) -> int:
+    """Run the Obsidian Studio web server and open a standalone app window."""
+    state = StudioState(source, keep_percent, mode, reference_path, initial_photo)
+    state.start_scan(force=False)
+    server, shutdown_event = create_server(state, host="127.0.0.1", port=port)
+    actual_port = server.server_address[1]
+    url = f"http://127.0.0.1:{actual_port}/"
+
+    serve_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    serve_thread.start()
+
+    browser_proc: subprocess.Popen | None = None
+    icon_handles: list[int] = []
+    try:
+        if open_window:
+            browser_exe = _find_chromium_app_browser()
+            if browser_exe is not None:
+                profile_dir = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "NFView" / "studio-profile"
+                profile_dir.mkdir(parents=True, exist_ok=True)
+                browser_proc = subprocess.Popen(
+                    [
+                        str(browser_exe),
+                        f"--app={url}",
+                        f"--user-data-dir={profile_dir}",
+                        "--window-size=1480,920",
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        "--disable-extensions",
+                        "--disable-component-extensions-with-background-pages",
+                        "--disable-default-apps",
+                        "--disable-sync",
+                        "--disable-features=TranslateUI",
+                    ]
+                )
+                icon_handles = _apply_native_window_icon(shutdown_event)
+                # Wait until app window closes or shutdown requested
+                while not shutdown_event.is_set():
+                    if browser_proc.poll() is not None:
+                        # Handle case where Edge delegates to existing Edge process and exits immediately
+                        if time.monotonic() - state.last_ping > 6.0:
+                            break
+                    time.sleep(0.4)
+            else:
+                webbrowser.open(url)
+                while not shutdown_event.is_set():
+                    time.sleep(0.5)
+        else:
+            print(f"NFView Obsidian Studio API listening on {url}", flush=True)
+            while not shutdown_event.is_set():
+                time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        shutdown_event.set()
+        if sys.platform == "win32" and icon_handles:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            user32.DestroyIcon.argtypes = [wintypes.HICON]
+            user32.DestroyIcon.restype = wintypes.BOOL
+            for handle in icon_handles:
+                user32.DestroyIcon(handle)
+        state.close()
+        server.shutdown()
+        server.server_close()
+    return 0

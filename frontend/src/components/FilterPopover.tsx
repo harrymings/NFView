@@ -1,0 +1,252 @@
+import React, { useState } from "react";
+import { RotateCcw, X } from "lucide-react";
+import { CUSTOM_DATE_OPTION, CUSTOM_TIME_OPTION } from "../hooks/usePhotoFilter";
+import type { SortBy, SortOrder } from "../types/nfview";
+
+export interface FilterPopoverProps {
+  readonly open: boolean;
+  readonly keepPercent: number;
+  readonly recommendedCount: number;
+  readonly totalCount: number;
+  readonly shownCount: number;
+  readonly busy: boolean;
+  readonly collection: string;
+  readonly collectionOptions: string[];
+  readonly dateFilter: string;
+  readonly dateOptions: string[];
+  readonly timeFilter: string;
+  readonly timeOptions: string[];
+  readonly sortBy: SortBy;
+  readonly sortOrder: SortOrder;
+  readonly hasSelection: boolean;
+  readonly customListNames: string[];
+  readonly onKeepPercentChange: (pct: number) => void;
+  readonly onCollectionChange: (val: string) => void;
+  readonly onDateSelect: (val: string) => void;
+  readonly onTimeSelect: (val: string) => void;
+  readonly onSortByChange: (val: SortBy) => void;
+  readonly onToggleSortOrder: () => void;
+  readonly onOpenCustomDate: () => void;
+  readonly onOpenCustomTime: () => void;
+  readonly onResetFilters: () => void;
+  readonly onCreateList: (name: string) => void;
+  readonly onAddToList: (name: string) => void;
+  readonly onClose: () => void;
+}
+
+export const FilterPopover: React.FC<FilterPopoverProps> = ({
+  open,
+  keepPercent,
+  recommendedCount,
+  totalCount,
+  shownCount,
+  busy,
+  collection,
+  collectionOptions,
+  dateFilter,
+  dateOptions,
+  timeFilter,
+  timeOptions,
+  sortBy,
+  sortOrder,
+  hasSelection,
+  customListNames,
+  onKeepPercentChange,
+  onCollectionChange,
+  onDateSelect,
+  onTimeSelect,
+  onSortByChange,
+  onToggleSortOrder,
+  onOpenCustomDate,
+  onOpenCustomTime,
+  onResetFilters,
+  onCreateList,
+  onAddToList,
+  onClose,
+}) => {
+  const [newListName, setNewListName] = useState("");
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed top-20 left-1/2 -translate-x-1/2 z-40 w-[440px] max-w-[92vw] rounded-2xl bg-surface-container/85 liquid-glass p-5 space-y-4 text-xs">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-on-surface">Filter, Sharpness &amp; Sort</h3>
+          <p className="text-[11px] text-on-surface-variant tabular-nums">
+            Showing {shownCount} of {totalCount} photos · {recommendedCount} sharp
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant hover:text-on-surface flex items-center justify-center"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Keep Sharpest Cutoff */}
+      <div className="rounded-xl bg-surface-container-lowest/55 p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-on-surface-variant font-medium flex items-center gap-1.5">
+            Keep sharpest cutoff
+            {busy && <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" title="Scan in progress" />}
+          </span>
+          <span className="font-mono tabular-nums text-primary font-semibold">
+            {keepPercent}% ({recommendedCount})
+          </span>
+        </div>
+        <input
+          type="range"
+          min={5}
+          max={100}
+          step={5}
+          value={keepPercent}
+          onChange={(e) => onKeepPercentChange(Number(e.target.value))}
+          className="glass-slider w-full"
+        />
+      </div>
+
+      {/* Filters Grid */}
+      <div className="grid grid-cols-2 gap-3">
+        <label className="space-y-1">
+          <span className="text-[11px] text-on-surface-variant">Collection</span>
+          <select
+            value={collection}
+            onChange={(e) => onCollectionChange(e.target.value)}
+            className="w-full h-8 px-2.5 rounded-xl bg-surface-container-lowest/70 text-on-surface border border-white/[0.08] focus:outline-none focus:border-primary"
+          >
+            {collectionOptions.map((opt) => (
+              <option key={opt} value={opt} className="bg-surface-container text-on-surface">
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="space-y-1">
+          <span className="text-[11px] text-on-surface-variant">Sort order</span>
+          <div className="flex items-center gap-1.5">
+            <select
+              value={sortBy}
+              onChange={(e) => onSortByChange(e.target.value as SortBy)}
+              className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-surface-container-lowest/70 text-on-surface border border-white/[0.08] focus:outline-none"
+            >
+              <option value="Score" className="bg-surface-container">Score</option>
+              <option value="Filename" className="bg-surface-container">Filename</option>
+              <option value="Capture date / time" className="bg-surface-container">Capture date / time</option>
+              <option value="File modified" className="bg-surface-container">File modified</option>
+            </select>
+            <button
+              type="button"
+              onClick={onToggleSortOrder}
+              className="h-8 px-2.5 rounded-xl bg-surface-bright/45 hover:bg-surface-bright/70 text-on-surface font-mono text-[11px]"
+            >
+              {sortOrder === "Descending" ? "Desc" : "Asc"}
+            </button>
+          </div>
+        </label>
+
+        <label className="space-y-1">
+          <span className="text-[11px] text-on-surface-variant">Capture Date</span>
+          <select
+            value={dateFilter}
+            onChange={(e) => {
+              if (e.target.value === CUSTOM_DATE_OPTION) onOpenCustomDate();
+              else onDateSelect(e.target.value);
+            }}
+            className="w-full h-8 px-2.5 rounded-xl bg-surface-container-lowest/70 text-on-surface border border-white/[0.08] focus:outline-none"
+          >
+            {dateOptions.map((opt) => (
+              <option key={opt} value={opt} className="bg-surface-container text-on-surface">
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="space-y-1">
+          <span className="text-[11px] text-on-surface-variant">Capture Time</span>
+          <select
+            value={timeFilter}
+            onChange={(e) => {
+              if (e.target.value === CUSTOM_TIME_OPTION) onOpenCustomTime();
+              else onTimeSelect(e.target.value);
+            }}
+            className="w-full h-8 px-2.5 rounded-xl bg-surface-container-lowest/70 text-on-surface border border-white/[0.08] focus:outline-none"
+          >
+            {timeOptions.map((opt) => (
+              <option key={opt} value={opt} className="bg-surface-container text-on-surface">
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {/* Custom Lists */}
+      <div className="pt-2 border-t border-white/[0.08] space-y-2">
+        <span className="text-[11px] text-on-surface-variant font-medium">Custom Lists</span>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = newListName.trim();
+            if (!trimmed) return;
+            onCreateList(trimmed);
+            setNewListName("");
+          }}
+          className="flex items-center gap-1.5"
+        >
+          <input
+            type="text"
+            value={newListName}
+            onChange={(e) => setNewListName(e.target.value)}
+            placeholder="Create new list…"
+            className="flex-1 h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] text-on-surface focus:outline-none focus:border-primary"
+          />
+          <button
+            type="submit"
+            className="h-8 px-3.5 rounded-full bg-primary-container text-on-primary-fixed font-semibold"
+          >
+            Create
+          </button>
+        </form>
+        {customListNames.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {customListNames.map((name) => (
+              <button
+                key={name}
+                type="button"
+                disabled={!hasSelection}
+                onClick={() => onAddToList(name)}
+                title="Add current photo to this list"
+                className="px-2.5 py-1 rounded-full bg-surface-bright/40 hover:bg-surface-bright/65 text-on-surface text-[11px] disabled:opacity-40"
+              >
+                + {name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between pt-1">
+        <button
+          type="button"
+          onClick={onResetFilters}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface"
+        >
+          <RotateCcw className="w-3 h-3" />
+          <span>Reset all filters</span>
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-1.5 rounded-full bg-surface-bright/60 text-on-surface font-medium"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  );
+};

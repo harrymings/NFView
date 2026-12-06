@@ -1,6 +1,6 @@
 # NFView
 
-NFView is a fast, distraction-free Nikon RAW (`.NEF`) and photo culling viewer for Windows. Browse cached thumbnails in a 3-pane Classic Darkroom workspace, inspect full-resolution previews with live Focus Peaking, recorded Nikon AF point overlays, clipping warnings, customizable grids/angled guides, RGB histogram, and swipe comparison without waiting for a heavy RAW cataloger.
+NFView is a fast, distraction-free Nikon RAW (`.NEF`) and photo culling viewer for Windows featuring the **Liquid Glass Cinema** workspace (plus a Classic Darkroom Tkinter mode via `--ui classic`). Browse cached thumbnails, inspect full-resolution previews with zero-drift Focus Peaking, clean green Nikon AF point rectangles, clipping warnings, customizable grids and angled guides, auto-scaled RGB histograms, Marquee Box POI zoom with Navigator minimap, and swipe comparison without waiting for a heavy RAW cataloger.
 
 NFView is a preview, inspection, and culling tool; your original files stay untouched unless you explicitly move a photo to the Recycle Bin or copy recommended shots.
 
@@ -8,102 +8,120 @@ NFView is a preview, inspection, and culling tool; your original files stay unto
 
 ## Screenshots
 
-### Classic Darkroom viewer
+### Liquid Glass Cinema Viewer
 
-3-pane darkroom layout with native dark Windows title bar, auto-reflowing thumbnail filmstrip, minimum-thumb `DarkroomScrollbar`, filled RGB histogram with shadow/highlight clipping indicators, and quick **Pick (`P`) / Reject (`X`) / Lock (`L`)** and **Show in Explorer (`Ctrl+E`)** controls.
+Full-bleed floating glass UI with an inset-aware photo stage, collapsible/pinnable **Filter & Sharpness (`B`)** and **Inspector (`I`)** cards, full-height RGB histogram, draggable **Filmstrip (`H`)** scrollbar, and direct **Photoshop** launch detection.
 
-![NFView Classic Darkroom viewer](assets/screenshots/nikon-raw-viewer.png)
+![NFView Liquid Glass Cinema viewer](assets/screenshots/nikon-raw-viewer.png)
 
-### Focus Peaking & Nikon Autofocus points
+### Pinnable Non-Blocking Panels
 
-Inspect crisp edge sharpness live with **Focus Peaking (`K`)** alongside **Recorded Autofocus Points (`A`)** for Nikon Z5 II, Z 50, and D5600 cameras. Both peaking and AF box colors are customizable in **Edit → Settings** (or **⚙**).
+Pin either side panel (`Pin` icon) to dock the preview cleanly between **Filter & Sharpness** and **Inspector** with zero photo overlap, or collapse both to edge pull-tabs for distraction-free viewing.
 
-![NFView focus peaking and recorded Nikon autofocus points overlay](assets/screenshots/peaking-and-af.png)
+![NFView dual-pinned non-blocking panels](assets/screenshots/pinned-panels.png)
 
-### Custom Grids & Angled X/Y Guides
+### Marquee Box POI Zoom & Interactive Navigator Minimap
 
-Configure arbitrary **Columns × Rows** grid divisions (`2×2` up to `20×20`), line width, and custom diagonal/horizon guide lines defined by **X %**, **Y %**, **Angle °**, and color.
+Drag any region in Zoom mode to frame a point of interest with a live zoom preview badge, then release to zoom straight into that area while tracking and panning via the bottom-right **Navigator** minimap.
 
-![NFView custom grid and angled guide lines](assets/screenshots/custom-grid-and-guides.png)
+![NFView Marquee Box POI Zoom](assets/screenshots/marquee-zoom-poi.png)
 
-### Swipe comparison
+![NFView Zoomed Navigator Minimap](assets/screenshots/navigator-minimap.png)
 
-Pin a reference shot (`C`) and drag the centre split divider to compare sharpness or composition against another photo.
+### Focus Peaking, Clean AF Points & Custom Grids
+
+Inspect crisp edge sharpness live with GPU-locked **Focus Peaking (`K`)** (zero drift while panning or zooming), crisp green **Recorded Autofocus Rectangles (`A`)** for Nikon Z5 II, Z 50, and D5600, Highlight/Shadow **Clipping (`J`)**, and **Custom Grids & Angled X/Y Guides (`T`)**.
+
+![NFView focus peaking and custom grids overlay](assets/screenshots/peaking-and-af.png)
+
+### Swipe Comparison
+
+Pin a reference shot (`C`) and drag the center split divider to compare sharpness or composition against another photo.
 
 ![NFView swipe comparison between two photos](assets/screenshots/swipe-compare.png)
 
-### Offline browser tools
+### Offline Browser Tools
 
 - [Light table](nfview_light_table.html) opens an offline review workspace with NASA sample photos, local JPEG/PNG/WebP import, side-by-side comparison, tonal histograms, and CSV export.
 - [Interactive UI template](nfview_ui_template.html) demonstrates keyboard culling, filters, and swipe comparison offline in a browser.
 
 ## Highlights & Features
 
+- **Liquid Glass Cinema Workspace**: React + TypeScript + Tailwind frontend served by a lightweight local Python server (`nfview/web_server.py`) inside a persistent, extension-free native app window with high-DPI Win32 taskbar/titlebar icon injection, plus `--ui classic` Tkinter fallback.
+- **Pinnable Panels & Safe Fit Centering (`B` / `I` / `H`)**: Pin or collapse Filter & Sharpness, Inspector, and Filmstrip (persisted automatically); Fit/Reset keeps portrait and narrow shots centered without panel overlap.
+- **Marquee Box Zoom & Navigator Minimap**: Drag a rectangle over any detail to zoom straight into it, then click or drag the bottom-right **Navigator** minimap to inspect neighboring details.
 - **Nikon Z5 II, Z 50 & D5600 Autofocus Overlay (`A`)**: Fast single-pass binary EXIF + MakerNote parser supporting `AFInfo2` v`0402` (Z5 II single-area + `23×13` multi-point bitmap + DX-crop remapping), v`0300` (Z 50 `18×11` bitmap), and v`0100` (D5600 39-point Multi-CAM 4800DX).
-- **Live Inspection Overlays**: Focus Peaking (`K`), Highlight/Shadow Clipping (`J`), customizable Grid & X/Y/Angle guide lines (`T`), and Swipe Compare (`C`).
-- **Date, Time & Custom Range Filters**: Filter by capture day, time-of-day buckets (`Morning`, `Afternoon`, `Evening`, `Night`), individual hour slots, or **Custom date range…** / **Custom time range…** (including overnight ranges like `22:00`–`04:00`) at the bottom of the dropdowns.
-- **Responsive Multi-Column Filmstrip**: Resizable filmstrip automatically flows into multiple columns as widened, switches cleanly between **Loupe** and **Grid (`G`)**, and guarantees a draggable scrollbar thumb (`>= 42 px`) even in folders with 1,000+ photos.
-- **Fast Previews & Full-Size RAW Support**: Uses native-resolution embedded camera JPEGs when they match RAW dimensions (including Nikon Z5 II HE/HE\* and D5600) and falls back to `rawpy` decoding when needed, backed by a 10-photo LRU full-preview cache with adjacent prefetching.
-- **Safe Culling & Export**: Atomic `.part` copy export preserves subfolder structure, copies `.xmp`/`.pp3`/`.dop` sidecars, marks outputs with `.nfview-output`, and uses the OS Recycle Bin for deletions. Click **Show in Explorer (`Ctrl+E`)** anytime to highlight the current original directly in File Explorer.
+- **Zero-Drift Live Overlays**: 1:1 visible-viewport Focus Peaking (`K`), Highlight/Shadow Clipping (`J`), customizable Grid & X/Y/Angle guide lines (`T`), and Swipe Compare (`C`).
+- **Date, Time & Custom Range Filters**: Filter by capture day, time-of-day buckets (`Morning`, `Afternoon`, `Evening`, `Night`), individual hour slots, or **Custom date range…** / **Custom time range…** (including overnight ranges like `22:00`–`04:00`).
+- **Fast Previews & Full-Size RAW Support**: Uses native-resolution embedded camera JPEGs when they match RAW dimensions (including Nikon Z5 II HE/HE\* and D5600) and falls back to `rawpy` decoding when needed, backed by an LRU full-preview cache with adjacent prefetching.
+- **Safe Culling & Export**: Atomic `.part` copy export preserves subfolder structure, copies `.xmp`/`.pp3`/`.dop` sidecars, marks outputs with `.nfview-output`, and uses the OS Recycle Bin for deletions. Auto-detects Photoshop and reveals files directly in Windows Explorer (`Ctrl+E`).
 
-## Run the Windows beta
+## Run the Windows Beta
 
-Download and extract the Windows beta ZIP from [GitHub Releases](https://github.com/harrymings/NFView/releases), then double-click `NFView.exe`. No Python installation is required. On first launch, choose a photo folder. Use **Help → User guide** (`?`) for the built-in manual.
+Download and extract the Windows beta ZIP from [GitHub Releases](https://github.com/harrymings/NFView/releases), then double-click `NFView.exe`. No Python installation is required. On first launch, choose a photo folder. Press `?` for the keyboard shortcuts guide.
 
-## Run from source
+## Run from Source
 
-Tested with Python 3.11 and Python 3.13 on Windows. Tkinter must be available.
+Tested with Python 3.11 and Python 3.13 on Windows. Node.js 18+ is required only if rebuilding the frontend bundle (`frontend/`).
 
 ```powershell
 py -m pip install -r requirements.txt
 py -m nfview
 ```
 
-If your Python launcher is unavailable, replace `py` with `python`.
+To rebuild the Liquid Glass frontend bundle (`nfview/web_dist`):
 
-## Review workflow & shortcuts
+```powershell
+cd frontend
+npm install
+npm run build
+```
+
+## Review Workflow & Shortcuts
 
 1. Open a photo folder (`Ctrl+O`). Subfolders are scanned automatically (skipping hidden folders and `.nfview-output` exports).
-2. Set your **Keep sharpest %** threshold using the slider or spinbox. Use **Show**, **Date**, **Time**, and **Sort** (Score, Filename, Capture date / time, File modified + Ascending/Descending) without rescanning.
-3. Review in **Loupe** or **Grid (`G`)** view, mark **Pick (`P`)**, **Reject (`X`)**, **Lock (`L`)**, or add to **Custom Lists**.
-4. Use **Copy photos…** to copy recommended originals cleanly, **Photoshop** (or your configured editor in **Edit → Settings**) to open for editing, or **Show in Explorer (`Ctrl+E`)** to reveal the selected file directly in Windows File Explorer.
+2. Open **Filter & Sharpness (`B`)** to tune your **Keep sharpest %** threshold, switch between Sharpness and Stacking mode, or filter by Collection, Date, Time, Custom Lists, and Sort order without rescanning.
+3. Review in **Loupe** or **Grid (`G`)** view, mark **Pick (`P`)**, **Reject (`X`)**, **Lock (`L`)**, drag a marquee box to inspect POI details, or pin/collapse panels to maximize canvas space.
+4. Click **Export Picks** to copy recommended originals cleanly, **Photoshop** (or your configured editor in **Settings**) to edit, or **Show in Explorer (`Ctrl+E`)** to highlight the selected original.
 
 | Shortcut | Action |
 |---|---|
-| `←` / `→` / `↑` / `↓` | Previous / next photo (row-aware in multi-column / Grid view) |
+| `←` / `→` / `↑` / `↓` | Previous / next photo |
 | `P` / `X` / `L` | Pick / Reject / Lock review choices |
 | `A` / `K` / `J` / `T` | Toggle Autofocus overlay / Focus Peaking / Clipping / Grid & Guides |
+| `B` / `I` / `H` | Collapse or expand Left panel / Right Inspector / Filmstrip |
 | `C` | Pin reference A and start/end Swipe Compare |
 | `G` | Switch between Loupe and Grid view |
 | `Ctrl+E` | Show current photo selected in File Explorer |
 | `+` / `−` / `0` | Zoom in / Zoom out / Fit photo |
 | `F` / `S` / `Ctrl+O` | Toggle Recommended filter / Rescan / Open folder |
 | `Delete` | Move unlocked selected original to Recycle Bin (with confirmation) |
-| `Esc` / `?` | Deselect / Open User Guide |
+| `Esc` / `?` | Collapse unpinned panels / Deselect / Keyboard shortcuts |
 
-Drag the dividers between the filmstrip, viewer, and inspector to resize; widths persist automatically. Customize mouse controls, external editor, AF point color, peaking color, grid dimensions, and custom X/Y angled guides in **Edit → Settings** (or **View → Overlays → Customize overlays & grids…** / **⚙**).
+Customize external editor, AF point color, peaking color, grid dimensions, and custom X/Y angled guides in **Settings** (bottom Loupe Capsule or TopBar gear icon).
 
-## Scoring and limitations
+## Scoring and Limitations
 
 Sharpness uses variance of the Laplacian in the centre/subject region. High-frequency texture and noise can raise scores; compare similar shots side by side. Stacking suitability uses ORB matching and RANSAC homography and is intended as a screening aid rather than a guarantee of perfect alignment.
 
-The main viewer uses a native-size camera JPEG when it matches the RAW sensor dimensions; otherwise it decodes RAW pixels via `rawpy`. The inspector clearly labels the **Image source** (`Full-size camera JPEG`, `Decoded RAW`, or `Limited-resolution`). Choose **View → Zoom → 100% (actual pixels)** for pixel-level inspection.
+The main viewer uses a native-size camera JPEG when it matches the RAW sensor dimensions; otherwise it decodes RAW pixels via `rawpy`. The inspector clearly labels the **Source** (`Full-size camera JPEG`, `Decoded RAW`, or `Limited-resolution`).
 
-## Cache and settings
+## Cache and Settings
 
-Version-3 `.image-screener-cache.json` reuses scores for unchanged files. Thumbnail previews, capture dates, folder settings, and review choices are stored in `.image-screener-*` files beside the folder (app-wide settings fall back to `%LOCALAPPDATA%\NFView\settings.json`). Keep `.image-screener-review.json` when moving a folder to retain Picks, Rejects, Locks, and Lists.
+Version-3 `.image-screener-cache.json` reuses scores for unchanged files. Thumbnail previews, capture dates, folder settings, and review choices are stored in `.image-screener-*` files beside the folder (app-wide settings fall back to `%LOCALAPPDATA%\NFView\settings.json`; browser layout state persists in `%LOCALAPPDATA%\NFView\studio-profile`). Keep `.image-screener-review.json` when moving a folder to retain Picks, Rejects, Locks, and Lists.
 
-## Command-line options
+## Command-Line Options
 
 ```powershell
 py -m nfview "C:\Photos" --keep-percent 60
+py -m nfview "C:\Photos" --ui classic
 py -m nfview "C:\Photos" --mode stacking --reference "C:\Photos\reference.NEF"
 py -m nfview "C:\Photos" --keep-percent 60 --copy-to "C:\Picks"
 ```
 
-Use `--stack-to` to save an aligned median stack from the CLI, or launch stacking/CSV/HTML exports from the **Tools** menu.
+Use `--ui {auto,studio,classic}` to select the Liquid Glass Studio UI (`auto` / `studio`) or Classic Darkroom Tkinter UI (`classic`), `--port` to bind a specific localhost port, `--no-browser` for headless API mode, and `--stack-to` to save an aligned median stack.
 
-## Testing & building the executable
+## Testing & Building the Executable
 
 Run the automated test suite:
 
@@ -118,11 +136,11 @@ py -m pip install -r requirements-build.txt
 py -m PyInstaller --noconfirm NFView.spec
 ```
 
-The one-file windowed executable is written to `dist/NFView.exe` with the icon and dependencies (`Send2Trash`, `rawpy`, `OpenCV`, `Pillow`, `ExifRead`) bundled.
+The one-file windowed executable is written to `dist/NFView.exe` with `nfview/web_dist`, icon, and dependencies (`Send2Trash`, `rawpy`, `OpenCV`, `Pillow`, `ExifRead`) bundled.
 
-## Help and feedback
+## Help and Feedback
 
-See [REVIEW_GUIDE.md](REVIEW_GUIDE.md), or open **Help → User guide** (`?`) in the app.
+See [REVIEW_GUIDE.md](REVIEW_GUIDE.md), or press `?` in the app.
 
 GitHub: [harrymings](https://github.com/harrymings).
 
@@ -130,12 +148,12 @@ GitHub: [harrymings](https://github.com/harrymings).
 
 NFView is released under the [MIT License](LICENSE). Bundled dependencies retain their respective licenses; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
-## Project structure
+## Project Structure
 
-- `nfview/`: image loading, fast binary Nikon MakerNote/EXIF metadata & AF decoding, scoring, scan cache, atomic copy exports, stacking, platform helpers, and CLI entry point.
-- `nfview/ui/`: Classic Darkroom Tkinter UI (viewer, custom `DarkroomSlider`/`DarkroomScrollbar` widgets, browser, collections, tabbed settings/guide dialogs, panel sash layout, and scan lifecycle).
-- `tests/`: automated core engine & UI regression tests (`test_core.py`, `test_scan_browsing.py`).
-- `assets/`: app branding, live screenshots, and offline Light Table assets.
-- `image_screener.py`: compatibility launcher.
+- `frontend/`: React + TypeScript + Vite Liquid Glass Cinema UI (`components/`, `hooks/`, `utils/`, `api/`), compiled to `nfview/web_dist/`.
+- `nfview/`: Python local HTTP/API server (`web_server.py`), fast binary Nikon MakerNote/EXIF metadata & AF decoding, scoring, scan cache, atomic copy exports, stacking, platform helpers, and CLI entry point.
+- `nfview/ui/`: Classic Darkroom Tkinter UI (`--ui classic` fallback).
+- `tests/`: Automated core engine, classic UI, and Studio server regression tests (`test_core.py`, `test_scan_browsing.py`, `test_web_server.py`).
+- `assets/`: App branding, live screenshots, and offline Light Table assets.
+- `image_screener.py`: Compatibility launcher.
 - `NFView.spec` and `build.cmd`: Windows PyInstaller build configuration.
-

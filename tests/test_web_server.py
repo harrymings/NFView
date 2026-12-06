@@ -1,0 +1,126 @@
+"""Unit & HTTP integration tests for nfview.web_server."""
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import numpy as np
+from PIL import Image
+
+from nfview.web_server import StudioState, create_server
+
+
+def _sample_jpg(path: Path, value: int = 120) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(value)
+    pixels = rng.integers(0, 255, (240, 320, 3), dtype=np.uint8)
+    Image.fromarray(pixels).save(path, quality=92)
+    return path
+
+
+class WebServerTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        _sample_jpg(self.root / "DSC_0001.jpg", 1)
+        _sample_jpg(self.root / "sub" / "DSC_0002.jpg", 2)
+        self.state = StudioState(self.root, keep_percent=50.0)
+        self.state.start_scan(force=False)
+        # Wait briefly for scan of 2 tiny images
+        for _ in range(50):
+            if not self.state.busy and len(self.state.results) == 2:
+                break
+            threading.Event().wait(0.05)
+        self.server, self.shutdown_evt = create_server(self.state, host="127.0.0.1", port=0)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.state.close()
+        self.server.shutdown()
+        self.server.server_close()
+        self._tmp.cleanup()
+
+    def _get(self, path: str):
+        with urlopen(f"http://127.0.0.1:{self.port}{path}") as resp:
+            return resp.status, resp.headers.get("Content-Type", ""), resp.read()
+
+    def _post(self, path: str, body: dict):
+        req = Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(req) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def test_state_media_review_settings_and_security(self):
+        code, ctype, raw = self._get("/api/state")
+        self.assertEqual(code, 200)
+        self.assertIn("application/json", ctype)
+        payload = json.loads(raw.decode("utf-8"))
+        self.assertEqual(len(payload["photos"]), 2)
+        first_key = payload["photos"][0]["key"]
+
+        # Thumb & preview & details endpoints
+        t_code, t_type, t_bytes = self._get(f"/api/thumb?key={first_key}")
+        self.assertEqual(t_code, 200)
+        self.assertEqual(t_type, "image/jpeg")
+        self.assertGreater(len(t_bytes), 200)
+
+        p_code, p_type, p_bytes = self._get(f"/api/preview?key={first_key}")
+        self.assertEqual(p_code, 200)
+        self.assertEqual(p_type, "image/jpeg")
+        self.assertGreater(len(p_bytes), 500)
+
+        d_code, _, d_raw = self._get(f"/api/details?key={first_key}")
+        self.assertEqual(d_code, 200)
+        details = json.loads(d_raw.decode("utf-8"))
+        self.assertEqual(details["width"], 320)
+        self.assertEqual(len(details["histogram"]["r"]), 256)
+
+        # Pick, Lock enforcement, Reject, Lists
+        _, rev = self._post("/api/review", {"action": "pick", "key": first_key})
+        self.assertIn(first_key, rev["review"]["favourites"])
+        _, rev = self._post("/api/review", {"action": "lock", "key": first_key})
+        self.assertIn(first_key, rev["review"]["locked"])
+        with self.assertRaises(HTTPError) as ctx:
+            self._post("/api/review", {"action": "reject", "key": first_key})
+        self.assertEqual(ctx.exception.code, 403)
+        _, rev = self._post("/api/review", {"action": "lock", "key": first_key})
+        self.assertNotIn(first_key, rev["review"]["locked"])
+
+        # Settings update persists custom guides & colors
+        _, s_res = self._post(
+            "/api/settings",
+            {
+                "af_color": "#38b6ff",
+                "peaking_color": "#30d158",
+                "grid_cols": 5,
+                "grid_rows": 4,
+                "custom_guides": [{"x": 25, "y": 75, "angle": 45, "color": "#38b6ff"}],
+            },
+        )
+        self.assertEqual(s_res["settings"]["af_color"], "#38b6ff")
+        self.assertEqual(s_res["settings"]["grid_cols"], 5)
+        self.assertEqual(len(s_res["settings"]["custom_guides"]), 1)
+
+        # Keep percent update
+        _, kp_res = self._post("/api/keep-percent", {"keepPercent": 100})
+        self.assertEqual(kp_res["keepPercent"], 100.0)
+
+        # Directory traversal blocked with 403
+        with self.assertRaises(HTTPError) as trav:
+            self._get("/api/preview?key=../outside.jpg")
+        self.assertEqual(trav.exception.code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

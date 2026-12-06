@@ -5,7 +5,10 @@ a = Analysis(
     ['image_screener.py'],
     pathex=[],
     binaries=[],
-    datas=[(str(__import__("pathlib").Path(SPECPATH) / "nfview" / "assets"), "nfview/assets")],
+    datas=[
+        (str(__import__("pathlib").Path(SPECPATH) / "nfview" / "assets"), "nfview/assets"),
+        (str(__import__("pathlib").Path(SPECPATH) / "nfview" / "web_dist"), "nfview/web_dist"),
+    ],
     hiddenimports=['send2trash'],
     hookspath=[],
     hooksconfig={},

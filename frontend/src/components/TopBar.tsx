@@ -1,0 +1,219 @@
+import React from "react";
+import {
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  HelpCircle,
+  RefreshCw,
+  Settings,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import type { ViewMode } from "../types/nfview";
+
+export interface TopBarProps {
+  readonly folderName: string;
+  readonly folderPath: string;
+  readonly busy: boolean;
+  readonly scanDone: number;
+  readonly scanTotal: number;
+  readonly totalCount: number;
+  readonly recommendedCount: number;
+  readonly viewMode: ViewMode;
+  readonly hasSelection: boolean;
+  readonly filterOpen: boolean;
+  readonly hasActiveFilters: boolean;
+  readonly editorLabel: string;
+  readonly editorPathHint: string;
+  readonly onChooseFolder: () => void;
+  readonly onRescan: () => void;
+  readonly onCancelScan: () => void;
+  readonly onViewModeChange: (mode: ViewMode) => void;
+  readonly onToggleFilterPopover: () => void;
+  readonly onRevealExplorer: () => void;
+  readonly onOpenEditor: () => void;
+  readonly onOpenCustomize: () => void;
+  readonly onOpenHelp: () => void;
+  readonly onOpenCopyModal: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  folderName,
+  folderPath,
+  busy,
+  scanDone,
+  scanTotal,
+  totalCount,
+  recommendedCount,
+  viewMode,
+  hasSelection,
+  filterOpen,
+  hasActiveFilters,
+  editorLabel,
+  editorPathHint,
+  onChooseFolder,
+  onRescan,
+  onCancelScan,
+  onViewModeChange,
+  onToggleFilterPopover,
+  onRevealExplorer,
+  onOpenEditor,
+  onOpenCustomize,
+  onOpenHelp,
+  onOpenCopyModal,
+}) => {
+  return (
+    <header className="fixed top-4 left-6 right-6 z-40 max-w-7xl mx-auto rounded-full bg-surface-container/70 liquid-glass px-5 py-2 flex items-center justify-between gap-3">
+      {/* Left: Brand + Folder Pill + Rescan */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 pr-1">
+          <img
+            src="/NFView.png"
+            alt="NFView"
+            className="w-7 h-7 rounded-lg object-contain shrink-0"
+          />
+          <span className="text-[15px] font-semibold tracking-tight text-on-surface">
+            NFView
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onChooseFolder}
+          disabled={busy}
+          title={folderPath || "Choose photo folder (Ctrl+O)"}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-bright/40 hover:bg-surface-bright/65 text-on-surface text-xs font-medium transition-all duration-200 ease-studio active:scale-95 disabled:opacity-50 max-w-[240px]"
+        >
+          <FolderOpen className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
+          <span className="truncate">
+            {folderName || "Open folder…"} ·{" "}
+            <span className="tabular-nums text-on-surface-variant">
+              {busy ? `${scanDone}/${Math.max(scanTotal, totalCount)}` : `${totalCount} files`}
+            </span>
+          </span>
+          <ChevronDown className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
+        </button>
+
+        {busy ? (
+          <button
+            type="button"
+            onClick={onCancelScan}
+            title="Stop scan"
+            className="w-8 h-8 rounded-full bg-error/15 hover:bg-error/25 text-error flex items-center justify-center transition-all active:scale-95"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onRescan}
+            title="Rescan folder (S)"
+            className="w-8 h-8 rounded-full bg-surface-bright/30 hover:bg-surface-bright/55 text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-all duration-200 active:scale-95"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Center: Segmented Loupe / Grid + Filter & Date Trigger */}
+      <div className="hidden md:flex items-center gap-2">
+        <div className="flex items-center p-1 rounded-full bg-surface-container-lowest/60">
+          <button
+            type="button"
+            onClick={() => onViewModeChange("loupe")}
+            className={`px-4 py-1 rounded-full text-xs font-medium transition-all duration-200 ease-studio active:scale-95 ${
+              viewMode === "loupe"
+                ? "bg-surface-bright/75 text-primary font-semibold"
+                : "text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/35"
+            }`}
+          >
+            Loupe
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewModeChange("grid")}
+            className={`px-4 py-1 rounded-full text-xs font-medium transition-all duration-200 ease-studio active:scale-95 ${
+              viewMode === "grid"
+                ? "bg-surface-bright/75 text-primary font-semibold"
+                : "text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/35"
+            }`}
+          >
+            Grid
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleFilterPopover}
+          className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ease-studio active:scale-95 ${
+            filterOpen || hasActiveFilters
+              ? "bg-primary/20 text-primary"
+              : "bg-surface-bright/30 hover:bg-surface-bright/55 text-on-surface-variant hover:text-on-surface"
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span>Filter &amp; Date</span>
+          {hasActiveFilters && (
+            <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+          )}
+        </button>
+      </div>
+
+      {/* Right: External Actions + Inspector Toggle + Primary Export Pill */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={onRevealExplorer}
+          disabled={!hasSelection}
+          title="Show in Explorer (Ctrl+E)"
+          className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:bg-surface-bright/45 hover:text-on-surface disabled:opacity-35 transition-all active:scale-95"
+        >
+          <FolderOpen className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenEditor}
+          disabled={!hasSelection}
+          title={editorPathHint ? `Open in ${editorLabel} (${editorPathHint})` : `Open in ${editorLabel}`}
+          className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-bright/30 hover:bg-surface-bright/55 text-xs font-medium text-on-surface-variant hover:text-on-surface disabled:opacity-35 transition-all active:scale-95"
+        >
+          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          <span>{editorLabel}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCustomize}
+          title="Overlay, Grid & Editor Settings"
+          className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:bg-surface-bright/45 hover:text-on-surface transition-all active:scale-95"
+        >
+          <Settings className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          title="Keyboard shortcuts (?)"
+          className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:bg-surface-bright/45 hover:text-on-surface transition-all active:scale-95"
+        >
+          <HelpCircle className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCopyModal}
+          disabled={busy || recommendedCount === 0}
+          className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary-container text-on-primary-fixed font-semibold text-xs shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3)] hover:brightness-110 transition-all duration-200 active:scale-95 disabled:opacity-40"
+        >
+          <Copy className="w-3.5 h-3.5" />
+          <span>Export Picks</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-on-primary-fixed/15 text-[11px] font-mono tabular-nums">
+            {recommendedCount}
+          </span>
+        </button>
+      </div>
+    </header>
+  );
+};

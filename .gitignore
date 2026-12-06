@@ -11,3 +11,6 @@ dist_*/
 *.before-*
 .vscode/
 .DS_Store
+frontend/node_modules/
+.stitch/
+DESIGN.md
