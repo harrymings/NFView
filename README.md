@@ -1,6 +1,6 @@
 # NFView
 
-NFView is a fast, distraction-free Nikon RAW (`.NEF`) and photo culling viewer for Windows featuring the **Liquid Glass Cinema** workspace (plus a Classic Darkroom Tkinter mode via `--ui classic`). Browse cached thumbnails, inspect full-resolution previews with zero-drift Focus Peaking, clean green Nikon AF point rectangles, clipping warnings, customizable grids and angled guides, auto-scaled RGB histograms, Marquee Box POI zoom with Navigator minimap, and swipe comparison without waiting for a heavy RAW cataloger.
+NFView is a fast, distraction-free Nikon RAW (`.NEF`) and photo culling viewer for Windows built around a **Liquid Glass Cinema** workspace. Browse cached thumbnails, inspect full-resolution previews with zero-drift Focus Peaking, clean green Nikon AF point rectangles, clipping warnings, customizable grids and angled guides, auto-scaled RGB histograms, Marquee Box POI zoom with Navigator minimap, and swipe comparison without waiting for a heavy RAW cataloger.
 
 NFView is a preview, inspection, and culling tool; your original files stay untouched unless you explicitly move a photo to the Recycle Bin or copy recommended shots.
 
@@ -47,7 +47,7 @@ Pin a reference shot (`C`) and drag the center split divider to compare sharpnes
 
 ## Highlights & Features
 
-- **Liquid Glass Cinema Workspace**: React + TypeScript + Tailwind frontend served by a lightweight local Python server (`nfview/web_server.py`) inside a persistent, extension-free native app window with high-DPI Win32 taskbar/titlebar icon injection, plus `--ui classic` Tkinter fallback.
+- **Liquid Glass Cinema Workspace**: React + TypeScript + Tailwind frontend served by a lightweight local Python server (`nfview/web_server.py`) inside a persistent, extension-free native app window with high-DPI Win32 taskbar and titlebar icon injection.
 - **Pinnable Panels & Safe Fit Centering (`B` / `I` / `H`)**: Pin or collapse Filter & Sharpness, Inspector, and Filmstrip (persisted automatically); Fit/Reset keeps portrait and narrow shots centered without panel overlap.
 - **Marquee Box Zoom & Navigator Minimap**: Drag a rectangle over any detail to zoom straight into it, then click or drag the bottom-right **Navigator** minimap to inspect neighboring details.
 - **Nikon Z5 II, Z 50 & D5600 Autofocus Overlay (`A`)**: Fast single-pass binary EXIF + MakerNote parser supporting `AFInfo2` v`0402` (Z5 II single-area + `23×13` multi-point bitmap + DX-crop remapping), v`0300` (Z 50 `18×11` bitmap), and v`0100` (D5600 39-point Multi-CAM 4800DX).
@@ -114,12 +114,11 @@ Version-3 `.image-screener-cache.json` reuses scores for unchanged files. Thumbn
 
 ```powershell
 py -m nfview "C:\Photos" --keep-percent 60
-py -m nfview "C:\Photos" --ui classic
 py -m nfview "C:\Photos" --mode stacking --reference "C:\Photos\reference.NEF"
 py -m nfview "C:\Photos" --keep-percent 60 --copy-to "C:\Picks"
 ```
 
-Use `--ui {auto,studio,classic}` to select the Liquid Glass Studio UI (`auto` / `studio`) or Classic Darkroom Tkinter UI (`classic`), `--port` to bind a specific localhost port, `--no-browser` for headless API mode, and `--stack-to` to save an aligned median stack.
+Use `--port` to bind a specific localhost port, `--no-browser` for headless API mode, and `--stack-to` to save an aligned median stack.
 
 ## Testing & Building the Executable
 
@@ -152,8 +151,7 @@ NFView is released under the [MIT License](LICENSE). Bundled dependencies retain
 
 - `frontend/`: React + TypeScript + Vite Liquid Glass Cinema UI (`components/`, `hooks/`, `utils/`, `api/`), compiled to `nfview/web_dist/`.
 - `nfview/`: Python local HTTP/API server (`web_server.py`), fast binary Nikon MakerNote/EXIF metadata & AF decoding, scoring, scan cache, atomic copy exports, stacking, platform helpers, and CLI entry point.
-- `nfview/ui/`: Classic Darkroom Tkinter UI (`--ui classic` fallback).
-- `tests/`: Automated core engine, classic UI, and Studio server regression tests (`test_core.py`, `test_scan_browsing.py`, `test_web_server.py`).
+- `tests/`: Automated core engine, UI, and Studio server regression tests (`test_core.py`, `test_scan_browsing.py`, `test_web_server.py`).
 - `assets/`: App branding, live screenshots, and offline Light Table assets.
 - `image_screener.py`: Compatibility launcher.
 - `NFView.spec` and `build.cmd`: Windows PyInstaller build configuration.

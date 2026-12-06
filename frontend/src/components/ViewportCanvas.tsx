@@ -126,8 +126,20 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   }, []);
 
   useEffect(() => {
-    setImgLoaded(false);
-    setNaturalSize({ w: 0, h: 0 });
+    const img = loadedImgRef.current;
+    if (
+      photo &&
+      img &&
+      img.complete &&
+      img.naturalWidth > 0 &&
+      img.getAttribute("src") === previewUrl(photo.key)
+    ) {
+      setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+      setNaturalSize({ w: 0, h: 0 });
+    }
   }, [photo?.key]);
 
   const rect = useMemo(() => {
