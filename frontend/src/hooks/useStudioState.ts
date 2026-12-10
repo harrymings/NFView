@@ -58,7 +58,8 @@ export function useStudioState() {
         studioApi.ping().catch(() => {});
       }
     };
-    const onUnload = () => {
+    const onPageHide = (e: PageTransitionEvent) => {
+      if (e.persisted) return;
       try {
         navigator.sendBeacon?.("/api/shutdown", "{}");
       } catch {
@@ -66,12 +67,10 @@ export function useStudioState() {
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("beforeunload", onUnload);
-    window.addEventListener("pagehide", onUnload);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("beforeunload", onUnload);
-      window.removeEventListener("pagehide", onUnload);
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, []);
 

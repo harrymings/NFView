@@ -121,6 +121,65 @@ class WebServerTests(unittest.TestCase):
             self._get("/api/preview?key=../outside.jpg")
         self.assertEqual(trav.exception.code, 403)
 
+    def test_shutdown_grace_cleared_by_reload_and_folder_choose(self):
+        # Transient /api/shutdown sets grace timestamp without immediately stopping server
+        code, res = self._post("/api/shutdown", {})
+        self.assertEqual(code, 200)
+        self.assertTrue(res["ok"])
+        self.assertIsNotNone(self.state.shutdown_requested_at)
+        self.assertFalse(self.shutdown_evt.is_set())
+
+        # Reloading / polling /api/state cancels the pending shutdown grace timestamp
+        code, _, _ = self._get("/api/state")
+        self.assertEqual(code, 200)
+        self.assertIsNone(self.state.shutdown_requested_at)
+
+        # Custom choose_directory hook switches folder cleanly and returns 500 on unexpected error
+        with tempfile.TemporaryDirectory() as other_tmp:
+            other_dir = Path(other_tmp).resolve()
+            _sample_jpg(other_dir / "OTHER_0001.jpg", 9)
+
+            chooser_mode = {"mode": "pick"}
+
+            def fake_chooser(_title: str, _initial: Path | None) -> Path | None:
+                if chooser_mode["mode"] == "boom":
+                    raise LookupError("tcl failure")
+                return other_dir
+
+            srv, _ = create_server(self.state, host="127.0.0.1", port=0, choose_directory=fake_chooser)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                req = Request(
+                    f"http://127.0.0.1:{port}/api/folder/choose",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req) as resp:
+                    self.assertEqual(resp.status, 200)
+                    body = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(Path(body["chosen"]).resolve(), other_dir)
+                self.assertEqual(Path(body["state"]["folder"]).resolve(), other_dir)
+
+                chooser_mode["mode"] = "boom"
+                err_req = Request(
+                    f"http://127.0.0.1:{port}/api/folder/choose",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(err_req)
+                self.assertEqual(ctx.exception.code, 500)
+                err_body = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertIn("tcl failure", err_body["error"])
+            finally:
+                self.state.cancel_event.set()
+                srv.shutdown()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

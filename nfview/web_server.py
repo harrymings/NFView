@@ -12,13 +12,14 @@ import math
 import mimetypes
 import os
 from pathlib import Path
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 import webbrowser
 
@@ -89,11 +90,14 @@ def _choose_directory_native(title: str, initial_dir: Path | None = None) -> Pat
     import tkinter as tk
     from tkinter import filedialog
 
-    with _DIALOG_LOCK:
+    if not _DIALOG_LOCK.acquire(blocking=False):
+        return None
+    try:
         root = tk.Tk()
         root.withdraw()
         try:
             root.attributes("-topmost", True)
+            root.lift()
         except tk.TclError:
             pass
         root.update_idletasks()
@@ -106,6 +110,8 @@ def _choose_directory_native(title: str, initial_dir: Path | None = None) -> Pat
         finally:
             root.destroy()
         return Path(chosen) if chosen else None
+    finally:
+        _DIALOG_LOCK.release()
 
 
 class StudioState:
@@ -148,6 +154,7 @@ class StudioState:
         self.preview_mem: OrderedDict[tuple[Path, int, int], tuple[bytes, dict[str, Any]]] = OrderedDict()
         self.decode_pool = ThreadPoolExecutor(max_workers=2)
         self.last_ping = time.monotonic()
+        self.shutdown_requested_at: float | None = None
 
         self._load_folder_config()
         self._load_review_state()
@@ -720,10 +727,16 @@ class StudioState:
         self.decode_pool.shutdown(wait=False, cancel_futures=True)
 
 
-def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, threading.Event]:
+def create_server(
+    state: StudioState,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    choose_directory: Callable[[str, Path | None], Path | None] | None = None,
+) -> tuple[ThreadingHTTPServer, threading.Event]:
     """Build the threaded local HTTP server serving the React bundle + JSON/media API."""
     web_dist = resolve_web_dist()
     shutdown_event = threading.Event()
+    picker = choose_directory or _choose_directory_native
 
     class StudioHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -756,6 +769,7 @@ def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) ->
 
         def do_GET(self) -> None:
             state.last_ping = time.monotonic()
+            state.shutdown_requested_at = None
             parsed = urlparse(self.path)
             route = parsed.path
             qs = parse_qs(parsed.query)
@@ -809,18 +823,22 @@ def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) ->
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": str(err)})
             except (ValueError, OSError) as err:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+            except Exception as err:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(err)})
 
         def do_POST(self) -> None:
-            state.last_ping = time.monotonic()
             route = urlparse(self.path).path
+            if route != "/api/shutdown":
+                state.last_ping = time.monotonic()
+                state.shutdown_requested_at = None
             try:
                 body = self._read_json()
                 if route == "/api/ping":
                     self._send_json(HTTPStatus.OK, {"ok": True})
                     return
                 if route == "/api/shutdown":
+                    state.shutdown_requested_at = time.monotonic()
                     self._send_json(HTTPStatus.OK, {"ok": True})
-                    shutdown_event.set()
                     return
                 if route == "/api/scan":
                     if body.get("action") == "cancel":
@@ -847,7 +865,9 @@ def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) ->
                     self._send_json(HTTPStatus.OK, {"review": review})
                     return
                 if route == "/api/folder/choose":
-                    chosen = _choose_directory_native("Choose photo folder", state.source)
+                    chosen = picker("Choose photo folder", state.source)
+                    state.last_ping = time.monotonic()
+                    state.shutdown_requested_at = None
                     if chosen is not None:
                         state.open_folder(chosen)
                     self._send_json(HTTPStatus.OK, {"chosen": str(chosen) if chosen else None, "state": state.state_payload()})
@@ -858,7 +878,9 @@ def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) ->
                     return
                 if route == "/api/choose-directory":
                     initial = Path(str(body.get("initialDir", state.source.parent)))
-                    chosen = _choose_directory_native("Choose destination parent folder", initial)
+                    chosen = picker("Choose destination parent folder", initial)
+                    state.last_ping = time.monotonic()
+                    state.shutdown_requested_at = None
                     self._send_json(HTTPStatus.OK, {"path": str(chosen) if chosen else None})
                     return
                 if route == "/api/reveal":
@@ -898,6 +920,8 @@ def create_server(state: StudioState, host: str = "127.0.0.1", port: int = 0) ->
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": str(err)})
             except (ValueError, OSError, TypeError, RuntimeError) as err:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+            except Exception as err:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(err)})
 
     server = ThreadingHTTPServer((host, port), StudioHandler)
     return server, shutdown_event
@@ -1038,7 +1062,45 @@ def launch_studio_app(
     """Run the Obsidian Studio web server and open a standalone app window."""
     state = StudioState(source, keep_percent, mode, reference_path, initial_photo)
     state.start_scan(force=False)
-    server, shutdown_event = create_server(state, host="127.0.0.1", port=port)
+    shutdown_event = threading.Event()
+
+    dialog_queue: queue.Queue[
+        tuple[str, Path | None, threading.Event, list[Path | None], list[BaseException | None]]
+    ] = queue.Queue()
+
+    def dispatch_choose_directory(title: str, initial_dir: Path | None) -> Path | None:
+        if shutdown_event.is_set() or state.closed:
+            return None
+        done = threading.Event()
+        result_box: list[Path | None] = [None]
+        error_box: list[BaseException | None] = [None]
+        dialog_queue.put((title, initial_dir, done, result_box, error_box))
+        while not done.wait(0.1):
+            if shutdown_event.is_set() or state.closed:
+                return None
+        if error_box[0] is not None:
+            raise error_box[0]
+        return result_box[0]
+
+    def _drain_dialog_queue() -> None:
+        while True:
+            try:
+                title, initial_dir, done, result_box, error_box = dialog_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                result_box[0] = _choose_directory_native(title, initial_dir)
+            except BaseException as err:  # propagate cleanly back to HTTP handler
+                error_box[0] = err
+            finally:
+                done.set()
+
+    server, shutdown_event = create_server(
+        state,
+        host="127.0.0.1",
+        port=port,
+        choose_directory=dispatch_choose_directory,
+    )
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/"
 
@@ -1072,21 +1134,30 @@ def launch_studio_app(
                     ]
                 )
                 icon_handles = _apply_native_window_icon(shutdown_event)
-                # Wait until app window closes or shutdown requested
+                # Wait until app window closes or shutdown grace expires with no window open
                 while not shutdown_event.is_set():
+                    _drain_dialog_queue()
+                    req_at = state.shutdown_requested_at
+                    if req_at is not None and (time.monotonic() - req_at >= 3.0) and not _has_nfview_window():
+                        break
                     if browser_proc.poll() is not None:
                         # Handle case where Edge delegates to existing Edge process or throttles background pings
                         if time.monotonic() - state.last_ping > 15.0 and not _has_nfview_window():
                             break
-                    time.sleep(0.4)
+                    time.sleep(0.08)
             else:
                 webbrowser.open(url)
                 while not shutdown_event.is_set():
-                    time.sleep(0.5)
+                    _drain_dialog_queue()
+                    req_at = state.shutdown_requested_at
+                    if req_at is not None and (time.monotonic() - req_at >= 3.0):
+                        break
+                    time.sleep(0.08)
         else:
             print(f"NFView Obsidian Studio API listening on {url}", flush=True)
             while not shutdown_event.is_set():
-                time.sleep(0.5)
+                _drain_dialog_queue()
+                time.sleep(0.08)
     except KeyboardInterrupt:
         pass
     finally:

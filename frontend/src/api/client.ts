@@ -1,10 +1,17 @@
 import type { OverlaySettings, PhotoDetails, ReviewState, StudioStateResponse } from "../types/nfview";
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    throw new Error(
+      "Cannot reach NFView backend — if NFView was closed or updated, please close this window and reopen NFView."
+    );
+  }
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(typeof payload.error === "string" ? payload.error : `Request failed (${res.status})`);
