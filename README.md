@@ -82,12 +82,13 @@ npm run build
 
 1. Open a photo folder (`Ctrl+O`). Subfolders are scanned automatically (skipping hidden folders and `.nfview-output` exports).
 2. Open **Filter & Sharpness (`B`)** to tune your **Keep sharpest %** threshold, switch between Sharpness and Stacking mode, or filter by Collection, Date, Time, Custom Lists, and Sort order without rescanning.
-3. Review in **Loupe** or **Grid (`G`)** view, mark **Favourite (`P`)**, **Reject (`X`)**, **Lock (`L`)**, use the top-bar star to add the current photo to a chosen custom list, drag a marquee box to inspect POI details, or pin/collapse panels to maximize canvas space.
+3. Review in **Loupe** or **Grid (`G`)** view, mark **Favourite (`P`)**, **Reject (`X`)**, **Lock (`L`)**, use the top-bar star to add the current photo to a chosen custom list, drag a marquee box to inspect POI details, or pin/collapse panels to maximize canvas space. Turn on **Burst Groups** in Filter & Sharpness to group photos taken close together (default within 2 seconds, adjustable 1–10s) into collapsible bursts with the best shot marked, optionally showing only the best photo per burst; bursts are shown in capture-time order and photos without an EXIF capture time are never grouped.
 4. Click **Export Picks** to copy recommended originals cleanly, **Photoshop** (or your configured editor in **Settings**) to edit, or **Show in Explorer (`Ctrl+E`)** to highlight the selected original.
 
 | Shortcut | Action |
 |---|---|
 | `←` / `→` / `↑` / `↓` | Previous / next photo |
+| `Shift` + `←` / `→` | Previous / next burst group |
 | `P` / `X` / `L` | Favourite / Reject / Lock review choices |
 | `A` / `K` / `J` / `T` | Toggle Autofocus overlay / Focus Peaking / Clipping / Grid & Guides |
 | `B` / `I` / `H` | Collapse or expand Left panel / Right Inspector / Filmstrip |

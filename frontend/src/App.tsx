@@ -67,6 +67,14 @@ export function App() {
     setSortBy,
     sortOrder,
     setSortOrder,
+    burstEnabled,
+    setBurstEnabled,
+    burstThresholdSeconds,
+    setBurstThresholdSeconds,
+    bestPerGroupOnly,
+    setBestPerGroupOnly,
+    burstRows,
+    burstGroupStartKeys,
     filteredPhotos,
     resetAllFilters,
   } = usePhotoFilter(photos, review);
@@ -133,6 +141,37 @@ export function App() {
     [filteredPhotos, currentIndex, selectByKey]
   );
 
+  // Jump to the first photo of the previous/next burst group
+  // (Shift+Left / Shift+Right). No-op when burst grouping is off or
+  // there are no bursts. A selection on a lone photo jumps to the
+  // nearest burst in that direction.
+  const stepGroup = useCallback(
+    (delta: number) => {
+      if (burstGroupStartKeys.length === 0 || filteredPhotos.length === 0) return;
+      const startIndexes = burstGroupStartKeys
+        .map((key) => filteredPhotos.findIndex((p) => p.key === key))
+        .filter((idx) => idx >= 0);
+      if (startIndexes.length === 0) return;
+      let groupIdx = -1;
+      for (let i = 0; i < startIndexes.length; i += 1) {
+        if (startIndexes[i] <= currentIndex) groupIdx = i;
+      }
+      const target = groupIdx + delta;
+      if (target < 0 || target >= startIndexes.length) return;
+      selectByKey(filteredPhotos[startIndexes[target]].key);
+    },
+    [burstGroupStartKeys, filteredPhotos, currentIndex, selectByKey]
+  );
+
+  const burstGroupCount = useMemo(
+    () => burstRows?.filter((row) => row.kind === "group").length ?? 0,
+    [burstRows]
+  );
+  const burstPhotoCount = useMemo(
+    () => burstRows?.reduce((n, row) => (row.kind === "group" ? n + row.group.photos.length : n), 0) ?? 0,
+    [burstRows]
+  );
+
   const toggleCompare = useCallback(() => {
     if (vp.compareKey) {
       vp.setCompareKey(null);
@@ -173,6 +212,12 @@ export function App() {
       } else if (e.ctrlKey && (e.key === "e" || e.key === "E")) {
         e.preventDefault();
         if (selectedPhoto) revealInExplorer(selectedPhoto.key);
+      } else if (e.shiftKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepGroup(-1);
+      } else if (e.shiftKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        stepGroup(1);
       } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
         e.preventDefault();
         stepSelection(-1);
@@ -227,6 +272,7 @@ export function App() {
     revealInExplorer,
     selectedPhoto,
     stepSelection,
+    stepGroup,
     vp,
     filterOpen,
     customizeOpen,
@@ -242,7 +288,12 @@ export function App() {
   ]);
 
   const recommendedCount = useMemo(() => photos.filter((p) => p.recommended).length, [photos]);
-  const hasActiveFilters = collection !== "All photos" || dateFilter !== "All dates" || timeFilter !== "Any time";
+  const hasActiveFilters =
+    collection !== "All photos" ||
+    dateFilter !== "All dates" ||
+    timeFilter !== "Any time" ||
+    burstEnabled ||
+    bestPerGroupOnly;
   const editorLabel = settings.editor_path
     ? settings.editor_path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "Editor"
     : "Photoshop";
@@ -346,6 +397,11 @@ export function App() {
           timeOptions={timeOptions}
           sortBy={sortBy}
           sortOrder={sortOrder}
+          burstEnabled={burstEnabled}
+          burstThresholdSeconds={burstThresholdSeconds}
+          bestPerGroupOnly={bestPerGroupOnly}
+          burstGroupCount={burstGroupCount}
+          burstPhotoCount={burstPhotoCount}
           hasSelection={Boolean(selectedPhoto)}
           hasActiveFilters={hasActiveFilters}
           customListNames={Object.keys(review.lists).sort()}
@@ -367,6 +423,9 @@ export function App() {
           onTimeSelect={setTimeFilter}
           onSortByChange={setSortBy}
           onToggleSortOrder={() => setSortOrder((o) => (o === "Descending" ? "Ascending" : "Descending"))}
+          onToggleBurst={() => setBurstEnabled((v) => !v)}
+          onBurstThresholdChange={setBurstThresholdSeconds}
+          onToggleBestPerGroupOnly={() => setBestPerGroupOnly((v) => !v)}
           onOpenCustomDate={() => setRangeModalMode("date")}
           onOpenCustomTime={() => setRangeModalMode("time")}
           onResetFilters={resetAllFilters}
@@ -404,6 +463,11 @@ export function App() {
         timeOptions={timeOptions}
         sortBy={sortBy}
         sortOrder={sortOrder}
+        burstEnabled={burstEnabled}
+        burstThresholdSeconds={burstThresholdSeconds}
+        bestPerGroupOnly={bestPerGroupOnly}
+        burstGroupCount={burstGroupCount}
+        burstPhotoCount={burstPhotoCount}
         hasSelection={Boolean(selectedPhoto)}
         customListNames={Object.keys(review.lists).sort()}
         onKeepPercentChange={setKeepPercent}
@@ -412,6 +476,9 @@ export function App() {
         onTimeSelect={setTimeFilter}
         onSortByChange={setSortBy}
         onToggleSortOrder={() => setSortOrder((o) => (o === "Descending" ? "Ascending" : "Descending"))}
+        onToggleBurst={() => setBurstEnabled((v) => !v)}
+        onBurstThresholdChange={setBurstThresholdSeconds}
+        onToggleBestPerGroupOnly={() => setBestPerGroupOnly((v) => !v)}
         onOpenCustomDate={() => {
           setFilterOpen(false);
           setRangeModalMode("date");
@@ -460,6 +527,7 @@ export function App() {
         review={review}
         viewMode={vp.viewMode}
         showFilmstrip={vp.showFilmstrip}
+        burstRows={burstRows}
         onSelect={selectByKey}
         onDoubleClickPhoto={(key) => {
           selectByKey(key);

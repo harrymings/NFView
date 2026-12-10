@@ -17,6 +17,7 @@ import {
   SunMedium,
 } from "lucide-react";
 import { CUSTOM_DATE_OPTION, CUSTOM_TIME_OPTION } from "../hooks/usePhotoFilter";
+import { MAX_BURST_THRESHOLD_SECONDS, MIN_BURST_THRESHOLD_SECONDS } from "../hooks/useBurstGroups";
 import type { SortBy, SortOrder, ToolMode } from "../types/nfview";
 
 export interface LeftPanelProps {
@@ -36,6 +37,11 @@ export interface LeftPanelProps {
   readonly timeOptions: string[];
   readonly sortBy: SortBy;
   readonly sortOrder: SortOrder;
+  readonly burstEnabled: boolean;
+  readonly burstThresholdSeconds: number;
+  readonly bestPerGroupOnly: boolean;
+  readonly burstGroupCount: number;
+  readonly burstPhotoCount: number;
   readonly hasSelection: boolean;
   readonly hasActiveFilters: boolean;
   readonly customListNames: string[];
@@ -57,6 +63,9 @@ export interface LeftPanelProps {
   readonly onTimeSelect: (val: string) => void;
   readonly onSortByChange: (val: SortBy) => void;
   readonly onToggleSortOrder: () => void;
+  readonly onToggleBurst: () => void;
+  readonly onBurstThresholdChange: (seconds: number) => void;
+  readonly onToggleBestPerGroupOnly: () => void;
   readonly onOpenCustomDate: () => void;
   readonly onOpenCustomTime: () => void;
   readonly onResetFilters: () => void;
@@ -90,6 +99,11 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   timeOptions,
   sortBy,
   sortOrder,
+  burstEnabled,
+  burstThresholdSeconds,
+  bestPerGroupOnly,
+  burstGroupCount,
+  burstPhotoCount,
   hasSelection,
   hasActiveFilters,
   customListNames,
@@ -111,6 +125,9 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   onTimeSelect,
   onSortByChange,
   onToggleSortOrder,
+  onToggleBurst,
+  onBurstThresholdChange,
+  onToggleBestPerGroupOnly,
   onOpenCustomDate,
   onOpenCustomTime,
   onResetFilters,
@@ -364,6 +381,74 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
             <RotateCcw className="w-3 h-3" />
             <span>Reset filters</span>
           </button>
+        )}
+      </div>
+
+      {/* 2b. Burst Groups */}
+      <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold tracking-wider text-on-surface-variant">
+            BURST GROUPS
+          </span>
+          <button
+            type="button"
+            onClick={onToggleBurst}
+            title={burstEnabled ? "Turn off burst grouping" : "Group photos taken close together into bursts"}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+              burstEnabled
+                ? "bg-primary-container text-on-primary-fixed"
+                : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface"
+            }`}
+          >
+            {burstEnabled ? "On" : "Off"}
+          </button>
+        </div>
+
+        {burstEnabled && (
+          <>
+            <label className="block space-y-1">
+              <span className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                <span>Photos within</span>
+                <span className="font-mono tabular-nums text-primary font-semibold">
+                  {burstThresholdSeconds}s
+                </span>
+              </span>
+              <input
+                type="range"
+                min={MIN_BURST_THRESHOLD_SECONDS}
+                max={MAX_BURST_THRESHOLD_SECONDS}
+                step={1}
+                value={burstThresholdSeconds}
+                onChange={(e) => onBurstThresholdChange(Number(e.target.value))}
+                className="glass-slider w-full"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={onToggleBestPerGroupOnly}
+              title="Show only the sharpest photo of each burst"
+              className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between transition-all active:scale-95 ${
+                bestPerGroupOnly
+                  ? "bg-primary/20 text-primary"
+                  : "bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              <span>Best per group only</span>
+              <span className="font-mono text-[11px]">{bestPerGroupOnly ? "On" : "Off"}</span>
+            </button>
+
+            {burstGroupCount > 0 && (
+              <p className="text-[11px] text-on-surface-variant tabular-nums">
+                {burstGroupCount} burst{burstGroupCount === 1 ? "" : "s"} · {burstPhotoCount} photo
+                {burstPhotoCount === 1 ? "" : "s"} in bursts
+              </p>
+            )}
+            <p className="text-[11px] text-on-surface-variant">
+              Bursts are shown in capture-time order. Photos without a capture time are never grouped.
+              Jump between bursts with Shift+← / →.
+            </p>
+          </>
         )}
       </div>
 

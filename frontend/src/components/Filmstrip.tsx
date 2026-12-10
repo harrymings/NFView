@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, Star } from "lucide-react";
 import { thumbUrl } from "../api/client";
+import type { BurstRow } from "../hooks/useBurstGroups";
+import { hasRealCaptureTime } from "../hooks/useBurstGroups";
 import type { PhotoItem, ReviewState, ViewMode } from "../types/nfview";
 import { PhotoCard } from "./PhotoCard";
 
@@ -11,6 +13,8 @@ export interface FilmstripProps {
   readonly review: ReviewState;
   readonly viewMode: ViewMode;
   readonly showFilmstrip: boolean;
+  /** Burst rows (groups + single photos) when burst grouping is on; null when off. */
+  readonly burstRows?: BurstRow[] | null;
   readonly onSelect: (key: string) => void;
   readonly onDoubleClickPhoto: (key: string) => void;
   readonly onToggleFilmstrip: () => void;
@@ -24,6 +28,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   review,
   viewMode,
   showFilmstrip,
+  burstRows = null,
   onSelect,
   onDoubleClickPhoto,
   onToggleFilmstrip,
@@ -35,6 +40,16 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   const didHoldScrollRef = useRef(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
+
+  const toggleGroupCollapsed = useCallback((groupId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }, []);
 
   const favSet = new Set(review.favourites);
   const rejSet = new Set(review.rejected);
@@ -47,6 +62,57 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       listNamesByPhoto.set(key, names);
     }
   }
+
+  const renderRibbonThumb = (photo: PhotoItem) => {
+    const isSelected = selectedKey === photo.key;
+    const isPicked = favSet.has(photo.key);
+    const isRej = rejSet.has(photo.key);
+    const listNames = listNamesByPhoto.get(photo.key) ?? [];
+    return (
+      <button
+        key={photo.key}
+        data-thumb-key={photo.key}
+        type="button"
+        onClick={() => onSelect(photo.key)}
+        title={`${photo.name} (${photo.scoreLabel})${listNames.length ? ` · In list: ${listNames.join(", ")}` : ""}`}
+        className={`relative rounded-lg overflow-hidden shrink-0 transition-all duration-200 ease-studio ${
+          isSelected
+            ? "w-20 h-12 ring-2 ring-primary-container shadow-lg opacity-100"
+            : "w-16 h-11 opacity-70 hover:opacity-100 hover:-translate-y-0.5"
+        }`}
+      >
+        <img
+          src={thumbUrl(photo.key)}
+          alt={photo.name}
+          loading="lazy"
+          className="w-full h-full object-cover"
+        />
+        {isPicked && (
+          <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-tertiary shadow" />
+        )}
+        {!isPicked && isRej && (
+          <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-error shadow" />
+        )}
+        {!isPicked && !isRej && photo.recommended && (
+          <span className="absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full bg-primary/80" />
+        )}
+        {compareKey === photo.key && (
+          <span className="absolute top-1 left-1 px-1 rounded bg-primary-container text-on-primary-fixed text-[9px] font-bold">
+            A
+          </span>
+        )}
+        {listNames.length > 0 && (
+          <span
+            title={`In list: ${listNames.join(", ")}`}
+            aria-label={`In list: ${listNames.join(", ")}`}
+            className="absolute top-1 right-1 h-4 min-w-4 px-1 rounded-full bg-amber-300 text-amber-950 flex items-center justify-center shadow"
+          >
+            <Star className="w-2.5 h-2.5 fill-current" />
+          </span>
+        )}
+      </button>
+    );
+  };
 
   const updateScrollButtons = useCallback(() => {
     const el = ribbonRef.current;
@@ -120,40 +186,108 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
     if (active instanceof HTMLElement) {
       active.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
     }
-  }, [selectedKey, viewMode]);
+  }, [selectedKey, viewMode, burstRows]);
 
   if (viewMode === "grid") {
+    // Burst sections: each burst gets a header + its own card grid;
+    // consecutive single photos share one grid. A batch made only of
+    // photos without a capture time is labelled as such.
+    const renderGridCard = (photo: PhotoItem) => (
+      <PhotoCard
+        key={photo.key}
+        photo={photo}
+        selected={selectedKey === photo.key}
+        isCompareRef={compareKey === photo.key}
+        isPicked={favSet.has(photo.key)}
+        isRejected={rejSet.has(photo.key)}
+        isLocked={lockSet.has(photo.key)}
+        listNames={listNamesByPhoto.get(photo.key) ?? []}
+        onSelect={onSelect}
+        onDoubleClick={onDoubleClickPhoto}
+      />
+    );
+    const renderGridSection = (key: string, title: React.ReactNode, cards: PhotoItem[]) => (
+      <div key={key} className="max-w-7xl mx-auto mb-6 last:mb-0">
+        {title}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+          {cards.map(renderGridCard)}
+        </div>
+      </div>
+    );
+    const renderBurstHeader = (label: string, count: number, bestLabel: string, groupId: string) => {
+      const collapsed = collapsedGroups.has(groupId);
+      return (
+        <button
+          type="button"
+          onClick={() => toggleGroupCollapsed(groupId)}
+          title={collapsed ? "Expand burst" : "Collapse burst"}
+          className="w-full flex items-center gap-2 mb-2 text-left text-xs text-on-surface-variant hover:text-on-surface"
+        >
+          {collapsed ? <ChevronRight className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span className="font-semibold text-on-surface">{label}</span>
+          <span className="tabular-nums">{count} photos</span>
+          <span className="tabular-nums">Best {bestLabel}</span>
+        </button>
+      );
+    };
+
+    let gridBody: React.ReactNode;
+    if (photos.length === 0) {
+      gridBody = (
+        <div className="h-full flex flex-col items-center justify-center gap-3 text-center">
+          <p className="text-sm text-on-surface-variant">No photographs match the active filters.</p>
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="px-4 py-2 rounded-full bg-surface-container/80 liquid-glass text-xs text-on-surface font-medium"
+          >
+            Show All Photos
+          </button>
+        </div>
+      );
+    } else if (burstRows) {
+      const sections: React.ReactNode[] = [];
+      let pending: PhotoItem[] = [];
+      const flushPending = () => {
+        if (pending.length === 0) return;
+        const allUntimed = pending.every((p) => !hasRealCaptureTime(p));
+        const title = allUntimed ? (
+          <p className="mb-2 text-xs text-on-surface-variant">
+            No capture time · {pending.length} photo{pending.length === 1 ? "" : "s"}
+          </p>
+        ) : null;
+        sections.push(renderGridSection(`singles-${pending[0].key}`, title, pending));
+        pending = [];
+      };
+      for (const row of burstRows) {
+        if (row.kind === "group") {
+          flushPending();
+          const { group } = row;
+          const collapsed = collapsedGroups.has(group.id);
+          sections.push(
+            <div key={group.id} className="max-w-7xl mx-auto mb-6 last:mb-0">
+              {renderBurstHeader("Burst", group.photos.length, group.best.scoreLabel, group.id)}
+              {!collapsed && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                  {group.photos.map(renderGridCard)}
+                </div>
+              )}
+            </div>
+          );
+        } else {
+          pending.push(row.photo);
+        }
+      }
+      flushPending();
+      gridBody = <>{sections}</>;
+    } else {
+      gridBody = renderGridSection("all", null, photos);
+    }
+
     return (
       <section className="fixed inset-0 z-20 bg-surface-container-lowest pt-20 pb-8 px-8 overflow-y-auto glass-scroll">
-        {photos.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center gap-3 text-center">
-            <p className="text-sm text-on-surface-variant">No photographs match the active filters.</p>
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="px-4 py-2 rounded-full bg-surface-container/80 liquid-glass text-xs text-on-surface font-medium"
-            >
-              Show All Photos
-            </button>
-          </div>
-        ) : (
-          <div className="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-            {photos.map((photo) => (
-              <PhotoCard
-                key={photo.key}
-                photo={photo}
-                selected={selectedKey === photo.key}
-                isCompareRef={compareKey === photo.key}
-                isPicked={favSet.has(photo.key)}
-                isRejected={rejSet.has(photo.key)}
-                isLocked={lockSet.has(photo.key)}
-                listNames={listNamesByPhoto.get(photo.key) ?? []}
-                onSelect={onSelect}
-                onDoubleClick={onDoubleClickPhoto}
-              />
-            ))}
-          </div>
-        )}
+        {gridBody}
       </section>
     );
   }
@@ -202,56 +336,37 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
         }}
         className="pointer-events-auto rounded-2xl bg-surface-container/65 liquid-glass px-2 pt-2 pb-2 flex items-center gap-2 overflow-x-auto glass-scroll max-w-2xl"
       >
-        {photos.map((photo) => {
-          const isSelected = selectedKey === photo.key;
-          const isPicked = favSet.has(photo.key);
-          const isRej = rejSet.has(photo.key);
-          const listNames = listNamesByPhoto.get(photo.key) ?? [];
-          return (
-            <button
-              key={photo.key}
-              data-thumb-key={photo.key}
-              type="button"
-              onClick={() => onSelect(photo.key)}
-              title={`${photo.name} (${photo.scoreLabel})${listNames.length ? ` · In list: ${listNames.join(", ")}` : ""}`}
-              className={`relative rounded-lg overflow-hidden shrink-0 transition-all duration-200 ease-studio ${
-                isSelected
-                  ? "w-20 h-12 ring-2 ring-primary-container shadow-lg opacity-100"
-                  : "w-16 h-11 opacity-70 hover:opacity-100 hover:-translate-y-0.5"
-              }`}
-            >
-              <img
-                src={thumbUrl(photo.key)}
-                alt={photo.name}
-                loading="lazy"
-                className="w-full h-full object-cover"
-              />
-              {isPicked && (
-                <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-tertiary shadow" />
-              )}
-              {!isPicked && isRej && (
-                <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-error shadow" />
-              )}
-              {!isPicked && !isRej && photo.recommended && (
-                <span className="absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full bg-primary/80" />
-              )}
-              {compareKey === photo.key && (
-                <span className="absolute top-1 left-1 px-1 rounded bg-primary-container text-on-primary-fixed text-[9px] font-bold">
-                  A
-                </span>
-              )}
-              {listNames.length > 0 && (
-                <span
-                  title={`In list: ${listNames.join(", ")}`}
-                  aria-label={`In list: ${listNames.join(", ")}`}
-                  className="absolute top-1 right-1 h-4 min-w-4 px-1 rounded-full bg-amber-300 text-amber-950 flex items-center justify-center shadow"
+        {burstRows
+          ? burstRows.map((row) => {
+              if (row.kind === "photo") return renderRibbonThumb(row.photo);
+              const { group } = row;
+              const collapsed = collapsedGroups.has(group.id);
+              return (
+                <div
+                  key={group.id}
+                  className="shrink-0 rounded-xl border border-white/[0.10] bg-surface-container-lowest/45 px-1.5 pt-1 pb-1.5 flex flex-col gap-1"
                 >
-                  <Star className="w-2.5 h-2.5 fill-current" />
-                </span>
-              )}
-            </button>
-          );
-        })}
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapsed(group.id)}
+                    title={collapsed ? "Expand burst" : "Collapse burst"}
+                    className="flex items-center gap-1 px-0.5 text-[10px] text-on-surface-variant hover:text-on-surface whitespace-nowrap"
+                  >
+                    {collapsed ? (
+                      <ChevronRight className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-3 h-3 shrink-0" />
+                    )}
+                    <Layers className="w-3 h-3 shrink-0" />
+                    <span className="font-semibold text-on-surface">Burst</span>
+                    <span className="tabular-nums">{group.photos.length} photos</span>
+                    <span className="tabular-nums">Best {group.best.scoreLabel}</span>
+                  </button>
+                  {!collapsed && <div className="flex items-center gap-2">{group.photos.map(renderRibbonThumb)}</div>}
+                </div>
+              );
+            })
+          : photos.map(renderRibbonThumb)}
       </div>
 
       <button

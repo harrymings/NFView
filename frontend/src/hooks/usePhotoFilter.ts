@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
 import type { CustomDateRange, CustomTimeRange, PhotoItem, ReviewState, SortBy, SortOrder } from "../types/nfview";
 import { formatDateYmd, formatMinutes, naturalCompare } from "../utils/geometry";
+import {
+  DEFAULT_BURST_THRESHOLD_SECONDS,
+  flattenBurstRows,
+  flattenBurstRowsBestOnly,
+  groupBursts,
+  type BurstRow,
+} from "./useBurstGroups";
 
 export const CUSTOM_DATE_OPTION = "Custom date range…";
 export const CUSTOM_TIME_OPTION = "Custom time range…";
@@ -21,6 +28,12 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
   const [customTimeRange, setCustomTimeRange] = useState<CustomTimeRange | null>(null);
   const [sortBy, setSortBy] = useState<SortBy>("Score");
   const [sortOrder, setSortOrder] = useState<SortOrder>("Descending");
+  // Burst grouping: photos taken within the threshold of the previous
+  // photo form a burst. Off by default; existing behaviour is unchanged
+  // while it is off.
+  const [burstEnabled, setBurstEnabled] = useState(false);
+  const [burstThresholdSeconds, setBurstThresholdSeconds] = useState(DEFAULT_BURST_THRESHOLD_SECONDS);
+  const [bestPerGroupOnly, setBestPerGroupOnly] = useState(false);
 
   const { dateOptions, timeOptions } = useMemo(() => {
     const dayCounts = new Map<string, number>();
@@ -66,7 +79,9 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     return [...base, ...lists.map((name) => `List: ${name}`)];
   }, [review?.lists]);
 
-  const filteredPhotos = useMemo(() => {
+  // Collection/date/time filtering only (no ordering). Burst grouping and
+  // sorting are applied on top of this list below.
+  const baseFilteredPhotos = useMemo(() => {
     const favSet = new Set(review?.favourites ?? []);
     const rejSet = new Set(review?.rejected ?? []);
     const lockSet = new Set(review?.locked ?? []);
@@ -124,8 +139,23 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
       return true;
     });
 
+    return list;
+  }, [photos, review, collection, dateFilter, timeFilter, customDateRange, customTimeRange]);
+
+  // Burst rows are computed from the collection/date/time-filtered list.
+  // When grouping is on, the displayed order is capture-time order
+  // (rows order), which supersedes the sort controls.
+  const burstRows: BurstRow[] | null = useMemo(
+    () => (burstEnabled ? groupBursts(baseFilteredPhotos, burstThresholdSeconds) : null),
+    [burstEnabled, baseFilteredPhotos, burstThresholdSeconds]
+  );
+
+  const filteredPhotos = useMemo(() => {
+    if (burstEnabled && burstRows) {
+      return bestPerGroupOnly ? flattenBurstRowsBestOnly(burstRows) : flattenBurstRows(burstRows);
+    }
     const dir = sortOrder === "Descending" ? -1 : 1;
-    list = [...list].sort((a, b) => {
+    return [...baseFilteredPhotos].sort((a, b) => {
       if (sortBy === "Score") {
         const sa = a.score ?? -Infinity;
         const sb = b.score ?? -Infinity;
@@ -142,9 +172,22 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
       if (a.timestamp !== b.timestamp) return (a.timestamp - b.timestamp) * dir;
       return naturalCompare(a.name, b.name) * dir;
     });
+  }, [burstEnabled, burstRows, bestPerGroupOnly, baseFilteredPhotos, sortBy, sortOrder]);
 
-    return list;
-  }, [photos, review, collection, dateFilter, timeFilter, customDateRange, customTimeRange, sortBy, sortOrder]);
+  // Representative (first shown) photo of each burst in the displayed list,
+  // in display order. Used for Shift+Arrow group navigation. When "best per
+  // group only" is on, the representative is the group's best photo.
+  const burstGroupStartKeys = useMemo(() => {
+    if (!burstEnabled || !burstRows) return [];
+    const shown = new Set(filteredPhotos.map((p) => p.key));
+    const starts: string[] = [];
+    for (const row of burstRows) {
+      if (row.kind !== "group") continue;
+      const key = bestPerGroupOnly ? row.group.best.key : row.group.photos[0].key;
+      if (shown.has(key)) starts.push(key);
+    }
+    return starts;
+  }, [burstEnabled, burstRows, bestPerGroupOnly, filteredPhotos]);
 
   const resetAllFilters = () => {
     setCollection("All photos");
@@ -152,6 +195,8 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     setTimeFilter("Any time");
     setCustomDateRange(null);
     setCustomTimeRange(null);
+    setBurstEnabled(false);
+    setBestPerGroupOnly(false);
   };
 
   return {
@@ -172,6 +217,14 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     setSortBy,
     sortOrder,
     setSortOrder,
+    burstEnabled,
+    setBurstEnabled,
+    burstThresholdSeconds,
+    setBurstThresholdSeconds,
+    bestPerGroupOnly,
+    setBestPerGroupOnly,
+    burstRows,
+    burstGroupStartKeys,
     filteredPhotos,
     resetAllFilters,
   };
