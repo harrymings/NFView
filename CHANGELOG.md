@@ -53,3 +53,7 @@
 - Fixed sorting across Score, natural Filename (`DSC_99 < DSC_100`), Capture date/time (fast binary EXIF reader + batch updates), and File modified, with a single compact `↓ Desc` / `↑ Asc` toggle button.
 - Rebuilt the 3-pane workspace using `tk.PanedWindow` with an always-visible top-right Export bar and unified `Show` filter so the Inspector is never clipped.
 - Added autofocus overlay decoding for Nikon D5600 (39-point `AFInfo2` v`0100`) and Nikon Z 50 (`AFInfo2` v`0300` bitmap mode).
+
+## Unreleased
+
+- Added autofocus overlay support for Nikon Z6 III and Nikon Zf (`AFInfo2` v`0401` single-area, verified with real NEF samples, plus `23×13` multi-point bitmap). Added regression tests for both models.

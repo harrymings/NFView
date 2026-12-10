@@ -218,6 +218,53 @@ class MetadataAndAFTests(TempFolder):
         self.assertIn("1/1000 s", text)
         self.assertIn("f/5.6", text)
 
+    def test_z6iii_and_zf_single_box_af_v0401(self):
+        # Real samples verified 2026-12-10 (AFInfo2 v0401, flag=1 single-box):
+        # Zf DSC_0040: 6048x4032, centre (3023, 2016), size 1859x1452
+        # Z6 III:      6048x4032, centre (3023, 2016), size 163x174
+        import struct
+
+        cases = [
+            ("NIKON Z f", 1859, 1452, (0.346, 0.320, 0.654, 0.680)),
+            ("NIKON Z6_3", 163, 174, (0.486, 0.478, 0.513, 0.522)),
+        ]
+        for model, bw, bh, expected in cases:
+            af = bytearray(80)
+            af[0:4] = b"0401"
+            af[7] = 1
+            struct.pack_into("<6H", af, 62, 6048, 4032, 3023, 2016, bw, bh)
+            meta = {"model": model, "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+            dummy = self.root / f"{model.replace(' ', '_')}.NEF"
+            dummy.write_bytes(b"")
+            boxes, note = recorded_focus_boxes(dummy, (6048, 4032), meta=meta)
+            self.assertEqual(len(boxes), 1, model)
+            self.assertIn("AF area", note)
+            for got, want in zip(boxes[0], expected):
+                self.assertAlmostEqual(got, want, places=3, msg=model)
+
+    def test_z6iii_and_zf_bitmap_af_v0401(self):
+        # Synthetic auto-area bitmap (flag=0) for both models: centre point
+        # of the 23x13 grid (index 6*23 + 11 = 149). The geometry table
+        # already lists both models, so the bitmap path should work for
+        # them too; no real flag=0 sample has been found yet.
+        for model in ("NIKON Z6_3", "NIKON Z f"):
+            af = bytearray(80)
+            af[0:4] = b"0401"
+            af[5] = 197
+            af[7] = 0
+            af[10 + 149 // 8] |= 1 << (149 % 8)
+            meta = {"model": model, "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+            dummy = self.root / f"{model.replace(' ', '_')}_bitmap.NEF"
+            dummy.write_bytes(b"")
+            boxes, note = recorded_focus_boxes(dummy, (6048, 4032), meta=meta)
+            self.assertEqual(len(boxes), 1, model)
+            self.assertIn("AF points", note)
+            x0, y0, x1, y1 = boxes[0]
+            self.assertLess(x0, 0.5)
+            self.assertGreater(x1, 0.5)
+            self.assertLess(y0, 0.5)
+            self.assertGreater(y1, 0.5)
+
     def test_d5600_39pt_af_and_z50_bitmap_af(self):
         # D5600 v0100 39-point Multi-CAM 4800DX: point 1 (center C6) + point 6 (C7)
         d56 = bytearray(30)
