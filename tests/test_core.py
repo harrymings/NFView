@@ -265,6 +265,51 @@ class MetadataAndAFTests(TempFolder):
             self.assertLess(y0, 0.5)
             self.assertGreater(y1, 0.5)
 
+    def test_z8_bitmap_af_v0400_from_real_sample(self):
+        # Real Z8 sample verified 2026-12-10 (AFInfo2 v0400, flag=0 auto-area):
+        # 49 active points, a centred 7x7 block (cols 11-17, rows 5-11) on
+        # the 27x15 grid. This is the first real auto-area sample tested.
+        af = bytearray(80)
+        af[0:4] = b"0400"
+        af[5] = 197
+        af[7] = 0
+        for row in range(5, 12):
+            for col in range(11, 18):
+                index = row * 27 + col
+                af[10 + index // 8] |= 1 << (index % 8)
+        meta = {"model": "NIKON Z 8", "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+        dummy = self.root / "Z8.NEF"
+        dummy.write_bytes(b"")
+        boxes, note = recorded_focus_boxes(dummy, (8256, 5504), meta=meta)
+        self.assertEqual(len(boxes), 49)
+        self.assertIn("AF points", note)
+        x0 = min(b[0] for b in boxes)
+        y0 = min(b[1] for b in boxes)
+        x1 = max(b[2] for b in boxes)
+        y1 = max(b[3] for b in boxes)
+        self.assertAlmostEqual(x0, 0.421, places=3)
+        self.assertAlmostEqual(y0, 0.367, places=3)
+        self.assertAlmostEqual(x1, 0.642, places=3)
+        self.assertAlmostEqual(y1, 0.739, places=3)
+
+    def test_z9_single_box_af_v0400(self):
+        # Real Z9 sample verified 2026-12-10 (AFInfo2 v0400, flag=1 single-box):
+        # 8256x5504, centre (4905, 2461), size 291x323
+        import struct
+
+        af = bytearray(80)
+        af[0:4] = b"0400"
+        af[7] = 1
+        struct.pack_into("<6H", af, 62, 8256, 5504, 4905, 2461, 291, 323)
+        meta = {"model": "NIKON Z 9", "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+        dummy = self.root / "Z9.NEF"
+        dummy.write_bytes(b"")
+        boxes, note = recorded_focus_boxes(dummy, (8256, 5504), meta=meta)
+        self.assertEqual(len(boxes), 1)
+        self.assertIn("AF area", note)
+        for got, want in zip(boxes[0], (0.576, 0.418, 0.612, 0.476)):
+            self.assertAlmostEqual(got, want, places=3)
+
     def test_d5600_39pt_af_and_z50_bitmap_af(self):
         # D5600 v0100 39-point Multi-CAM 4800DX: point 1 (center C6) + point 6 (C7)
         d56 = bytearray(30)

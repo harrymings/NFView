@@ -57,3 +57,4 @@
 ## Unreleased
 
 - Added autofocus overlay support for Nikon Z6 III and Nikon Zf (`AFInfo2` v`0401` single-area, verified with real NEF samples, plus `23×13` multi-point bitmap). Added regression tests for both models.
+- Added autofocus overlay support for Nikon Z8 and Nikon Z9 (`AFInfo2` v`0400`, verified with real NEF samples — Z8 auto-area `27×15` multi-point bitmap with 49 active points, Z9 single-area). Added regression tests for both models.

@@ -30,7 +30,7 @@ Drag any region in Zoom mode to frame a point of interest with a live zoom previ
 
 ### Focus Peaking, Clean AF Points & Custom Grids
 
-Inspect crisp edge sharpness live with GPU-locked **Focus Peaking (`K`)** (zero drift while panning or zooming), crisp green **Recorded Autofocus Rectangles (`A`)** for Nikon Z5 II, Z6 III, Zf, Z 50, and D5600, Highlight/Shadow **Clipping (`J`)**, and **Custom Grids & Angled X/Y Guides (`T`)**.
+Inspect crisp edge sharpness live with GPU-locked **Focus Peaking (`K`)** (zero drift while panning or zooming), crisp green **Recorded Autofocus Rectangles (`A`)** for Nikon Z5 II, Z6 III, Zf, Z8, Z9, Z 50, and D5600, Highlight/Shadow **Clipping (`J`)**, and **Custom Grids & Angled X/Y Guides (`T`)**.
 
 ![NFView focus peaking and custom grids overlay](assets/screenshots/peaking-and-af.png)
 
@@ -50,7 +50,7 @@ Pin a reference shot (`C`) and drag the center split divider to compare sharpnes
 - **Liquid Glass Cinema Workspace**: React + TypeScript + Tailwind frontend served by a lightweight local Python server (`nfview/web_server.py`) inside a persistent, extension-free native app window with high-DPI Win32 taskbar and titlebar icon injection.
 - **Pinnable Panels & Safe Fit Centering (`B` / `I` / `H`)**: Pin or collapse Filter & Sharpness, Inspector, and Filmstrip (persisted automatically); Fit/Reset keeps portrait and narrow shots centered without panel overlap.
 - **Marquee Box Zoom & Navigator Minimap**: Drag a rectangle over any detail to zoom straight into it, then click or drag the bottom-right **Navigator** minimap to inspect neighboring details.
-- **Nikon Z5 II, Z6 III, Zf, Z 50 & D5600 Autofocus Overlay (`A`)**: Fast single-pass binary EXIF + MakerNote parser supporting `AFInfo2` v`0402` (Z5 II single-area + `23×13` multi-point bitmap + DX-crop remapping), v`0401` (Z6 III and Zf single-area, verified with real NEF samples, plus `23×13` multi-point bitmap), v`0300` (Z 50 `18×11` bitmap), and v`0100` (D5600 39-point Multi-CAM 4800DX).
+- **Nikon Z5 II, Z6 III, Zf, Z8, Z9, Z 50 & D5600 Autofocus Overlay (`A`)**: Fast single-pass binary EXIF + MakerNote parser supporting `AFInfo2` v`0402` (Z5 II single-area + `23×13` multi-point bitmap + DX-crop remapping), v`0401` (Z6 III and Zf single-area, verified with real NEF samples, plus `23×13` multi-point bitmap), v`0400` (Z8 `27×15` multi-point bitmap and Z9 single-area, verified with real NEF samples), v`0300` (Z 50 `18×11` bitmap), and v`0100` (D5600 39-point Multi-CAM 4800DX).
 - **Zero-Drift Live Overlays**: 1:1 visible-viewport Focus Peaking (`K`), Highlight/Shadow Clipping (`J`), customizable Grid & X/Y/Angle guide lines (`T`), and Swipe Compare (`C`).
 - **Date, Time & Custom Range Filters**: Filter by capture day, time-of-day buckets (`Morning`, `Afternoon`, `Evening`, `Night`), individual hour slots, or **Custom date range…** / **Custom time range…** (including overnight ranges like `22:00`–`04:00`).
 - **Fast Previews & Full-Size RAW Support**: Uses native-resolution embedded camera JPEGs when they match RAW dimensions (including Nikon Z5 II HE/HE\* and D5600) and falls back to `rawpy` decoding when needed, backed by an LRU full-preview cache with adjacent prefetching.
