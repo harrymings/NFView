@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { previewUrl, thumbUrl } from "../api/client";
 import type { OverlaySettings, PhotoDetails, PhotoItem, ToolMode } from "../types/nfview";
-import { clipGuideLine, hexToRgb } from "../utils/geometry";
+import { clipGuideLine, computeDragZoomTarget, hexToRgb } from "../utils/geometry";
 
 export interface SafeInsets {
   readonly left: number;
@@ -82,7 +82,16 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const [naturalSize, setNaturalSize] = useState({ w: 0, h: 0 });
   const [imgLoaded, setImgLoaded] = useState(false);
   const [zoomAnchor, setZoomAnchor] = useState<{ x: number; y: number; id: number } | null>(null);
-  const [marqueeBox, setMarqueeBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [marqueeBox, setMarqueeBox] = useState<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    direction: "in" | "out";
+    valid: boolean;
+    nextZoom: number;
+    snapToFit: boolean;
+  } | null>(null);
 
   const flashZoomAnchor = useCallback((x: number, y: number) => {
     setZoomAnchor({ x, y, id: Date.now() });
@@ -472,11 +481,24 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       const bounds = stageRef.current.getBoundingClientRect();
       const curX = Math.max(0, Math.min(stageSize.w, e.clientX - bounds.left));
       const curY = Math.max(0, Math.min(stageSize.h, e.clientY - bounds.top));
+      const availW = Math.max(120, stageSize.w - safeInsets.left - safeInsets.right);
+      const availH = Math.max(120, stageSize.h - safeInsets.top - safeInsets.bottom);
+      const result = computeDragZoomTarget({
+        startX: d.startStageX,
+        startY: d.startStageY,
+        curX,
+        curY,
+        altKey: e.altKey,
+        zoom,
+        availW,
+        availH,
+      });
       setMarqueeBox({
         x0: Math.max(0, Math.min(d.startStageX, curX)),
         y0: Math.max(0, Math.min(d.startStageY, curY)),
         x1: Math.min(stageSize.w, Math.max(d.startStageX, curX)),
         y1: Math.min(stageSize.h, Math.max(d.startStageY, curY)),
+        ...result,
       });
     }
   };
@@ -493,25 +515,46 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
         const y0 = Math.max(0, Math.min(d.startStageY, curY));
         const x1 = Math.min(stageSize.w, Math.max(d.startStageX, curX));
         const y1 = Math.min(stageSize.h, Math.max(d.startStageY, curY));
-        const boxW = x1 - x0;
-        const boxH = y1 - y0;
-        if (boxW >= 14 && boxH >= 14 && rect.drawW >= 8 && rect.drawH >= 8) {
+        const availW = Math.max(120, stageSize.w - safeInsets.left - safeInsets.right);
+        const availH = Math.max(120, stageSize.h - safeInsets.top - safeInsets.bottom);
+        const result = computeDragZoomTarget({
+          startX: d.startStageX,
+          startY: d.startStageY,
+          curX,
+          curY,
+          altKey: e.altKey,
+          zoom,
+          availW,
+          availH,
+        });
+        if (!result.valid || rect.drawW < 8 || rect.drawH < 8) {
+          onStageClick?.();
+        } else if (result.direction === "out") {
+          if (result.snapToFit) {
+            onResetView();
+          } else if (zoom <= 1.02) {
+            onZoomChange(result.nextZoom, { x: 0, y: 0 });
+          } else {
+            const ax = d.startStageX - rect.centerX;
+            const ay = d.startStageY - rect.centerY;
+            const ratio = result.nextZoom / zoom;
+            onZoomChange(result.nextZoom, {
+              x: ax - (ax - pan.x) * ratio,
+              y: ay - (ay - pan.y) * ratio,
+            });
+          }
+        } else {
           const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
           const bx = (x0 + x1) / 2;
           const by = (y0 + y1) / 2;
           const nx = clamp01((bx - rect.left) / rect.drawW);
           const ny = clamp01((by - rect.top) / rect.drawH);
-          const availW = Math.max(120, stageSize.w - safeInsets.left - safeInsets.right);
-          const availH = Math.max(120, stageSize.h - safeInsets.top - safeInsets.bottom);
-          const nextZoom = Math.max(1, Math.min(8, zoom * Math.min(availW / boxW, availH / boxH)));
-          const nextDrawW = rect.iw * rect.fitScale * nextZoom;
-          const nextDrawH = rect.ih * rect.fitScale * nextZoom;
-          onZoomChange(nextZoom, {
+          const nextDrawW = rect.iw * rect.fitScale * result.nextZoom;
+          const nextDrawH = rect.ih * rect.fitScale * result.nextZoom;
+          onZoomChange(result.nextZoom, {
             x: (0.5 - nx) * nextDrawW,
             y: (0.5 - ny) * nextDrawH,
           });
-        } else {
-          onStageClick?.();
         }
       } else if (e.button === 0 && !d.moved) {
         onStageClick?.();
@@ -787,7 +830,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
             </div>
           )}
 
-          {/* Live Drag-to-Zoom POI Marquee Box */}
+          {/* Live Drag-to-Zoom POI Marquee Box (↘ Zoom In / ↖ or Alt+Drag Zoom Out) */}
           {marqueeBox && (
             <div
               style={{
@@ -795,28 +838,25 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
                 top: `${marqueeBox.y0}px`,
                 width: `${Math.max(2, marqueeBox.x1 - marqueeBox.x0)}px`,
                 height: `${Math.max(2, marqueeBox.y1 - marqueeBox.y0)}px`,
-                boxShadow: "0 0 0 9999px rgba(10, 12, 16, 0.28)",
+                ...(marqueeBox.direction === "in"
+                  ? { boxShadow: "0 0 0 9999px rgba(10, 12, 16, 0.28)" }
+                  : {}),
               }}
-              className="fixed border border-white/90 outline outline-1 outline-black/60 pointer-events-none z-20"
+              className={`fixed outline outline-1 outline-black/60 pointer-events-none z-20 ${
+                marqueeBox.direction === "out"
+                  ? "border border-dashed border-amber-300/90 bg-amber-400/10"
+                  : "border border-white/90"
+              }`}
             >
-              {marqueeBox.x1 - marqueeBox.x0 >= 14 && marqueeBox.y1 - marqueeBox.y0 >= 14 && (
-                <span className="absolute -top-6 left-0 px-1.5 py-0.5 rounded bg-surface-container/85 liquid-glass text-[10px] font-mono text-primary tabular-nums">
-                  {Math.round(
-                    Math.max(
-                      1,
-                      Math.min(
-                        8,
-                        zoom *
-                          Math.min(
-                            Math.max(120, stageSize.w - safeInsets.left - safeInsets.right) /
-                              Math.max(1, marqueeBox.x1 - marqueeBox.x0),
-                            Math.max(120, stageSize.h - safeInsets.top - safeInsets.bottom) /
-                              Math.max(1, marqueeBox.y1 - marqueeBox.y0)
-                          )
-                      )
-                    ) * 100
-                  )}
-                  %
+              {marqueeBox.valid && (
+                <span
+                  className={`absolute -top-6 left-0 px-1.5 py-0.5 rounded bg-surface-container/85 liquid-glass text-[10px] font-mono tabular-nums whitespace-nowrap ${
+                    marqueeBox.direction === "out" ? "text-amber-300" : "text-primary"
+                  }`}
+                >
+                  {marqueeBox.direction === "out"
+                    ? `Zoom Out · ${marqueeBox.snapToFit ? "Fit" : `${Math.round(marqueeBox.nextZoom * 100)}%`}`
+                    : `Zoom In · ${Math.round(marqueeBox.nextZoom * 100)}%`}
                 </span>
               )}
             </div>

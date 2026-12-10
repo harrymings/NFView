@@ -16,6 +16,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["G", "Switch between Loupe and Grid view"],
   ["Ctrl+E", "Open File Explorer with current photo selected"],
   ["+ / − / 0", "Zoom in / Zoom out / Fit photo"],
+  ["Drag ↘ / Drag ↖", "Box zoom in / Drag out to zoom out (or Alt+Drag)"],
   ["Delete", "Move unlocked selected original to Recycle Bin"],
   ["Ctrl+O / S / Esc", "Open folder / Rescan / Clear selection & close modals"],
 ];

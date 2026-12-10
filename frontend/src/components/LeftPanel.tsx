@@ -544,7 +544,11 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
           <button
             type="button"
             onClick={onToggleToolMode}
-            title={`Left-drag mode: ${toolMode} (click to switch)`}
+            title={
+              toolMode === "zoom"
+                ? "Zoom mode: drag down-right to zoom in, drag up-left (or Alt+drag) to zoom out (click to switch to Pan)"
+                : "Left-drag mode: Pan (click to switch to Zoom)"
+            }
             className="flex-1 px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/55 text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/40 flex items-center justify-center gap-1.5 transition-all active:scale-95"
           >
             {toolMode === "pan" ? <Hand className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}

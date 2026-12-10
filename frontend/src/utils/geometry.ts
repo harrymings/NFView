@@ -84,3 +84,67 @@ export function formatDateYmd(unixSeconds: number): string {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
 }
+
+export interface DragZoomInput {
+  startX: number;
+  startY: number;
+  curX: number;
+  curY: number;
+  altKey: boolean;
+  zoom: number;
+  availW: number;
+  availH: number;
+}
+
+export interface DragZoomResult {
+  direction: "in" | "out";
+  valid: boolean;
+  nextZoom: number;
+  snapToFit: boolean;
+}
+
+export function computeDragZoomTarget({
+  startX,
+  startY,
+  curX,
+  curY,
+  altKey,
+  zoom,
+  availW,
+  availH,
+}: DragZoomInput): DragZoomResult {
+  const x0 = Math.min(startX, curX);
+  const y0 = Math.min(startY, curY);
+  const x1 = Math.max(startX, curX);
+  const y1 = Math.max(startY, curY);
+  const boxW = x1 - x0;
+  const boxH = y1 - y0;
+  const direction: "in" | "out" = altKey || (curX < startX && curY < startY) ? "out" : "in";
+
+  if (direction === "out") {
+    const dragDist = Math.hypot(boxW, boxH);
+    const valid = dragDist >= 18;
+    const refDist = Math.max(160, Math.min(availW, availH) * 0.55);
+    const outFactor = Math.pow(2, -(dragDist / refDist) * 2.2);
+    if (zoom > 1.02) {
+      const rawZoom = zoom * outFactor;
+      if (rawZoom <= 1.05) {
+        return { direction: "out", valid, nextZoom: 1, snapToFit: true };
+      }
+      return { direction: "out", valid, nextZoom: rawZoom, snapToFit: false };
+    }
+    return {
+      direction: "out",
+      valid,
+      nextZoom: Math.max(0.25, zoom * outFactor),
+      snapToFit: false,
+    };
+  }
+
+  const valid = boxW >= 14 && boxH >= 14;
+  const nextZoom = Math.max(
+    1,
+    Math.min(8, zoom * Math.min(availW / Math.max(1, boxW), availH / Math.max(1, boxH)))
+  );
+  return { direction: "in", valid, nextZoom, snapToFit: false };
+}
