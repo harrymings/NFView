@@ -310,6 +310,46 @@ class MetadataAndAFTests(TempFolder):
         for got, want in zip(boxes[0], (0.576, 0.418, 0.612, 0.476)):
             self.assertAlmostEqual(got, want, places=3)
 
+    def test_z50ii_single_box_af_v0402(self):
+        # Real Z50 II sample verified 2026-12-10 (AFInfo2 v0402, flag=1
+        # single-box): 5568x3712, centre (2789, 1868), size 280x280
+        import struct
+
+        af = bytearray(80)
+        af[0:4] = b"0402"
+        af[7] = 1
+        struct.pack_into("<6H", af, 62, 5568, 3712, 2789, 1868, 280, 280)
+        meta = {"model": "NIKON Z50_2", "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+        dummy = self.root / "Z50II.NEF"
+        dummy.write_bytes(b"")
+        boxes, note = recorded_focus_boxes(dummy, (5568, 3712), meta=meta)
+        self.assertEqual(len(boxes), 1)
+        self.assertIn("AF area", note)
+        for got, want in zip(boxes[0], (0.476, 0.466, 0.526, 0.541)):
+            self.assertAlmostEqual(got, want, places=3)
+
+    def test_z50ii_bitmap_af_v0402(self):
+        # Synthetic auto-area bitmap (flag=0) for Z50 II: centre point of
+        # the 21x11 grid (index 5*21 + 10 = 115). No real flag=0 Z50 II
+        # sample has been found yet; the bitmap path itself was verified
+        # with a real Z8 auto-area sample.
+        af = bytearray(80)
+        af[0:4] = b"0402"
+        af[5] = 197
+        af[7] = 0
+        af[10 + 115 // 8] |= 1 << (115 % 8)
+        meta = {"model": "NIKON Z50_2", "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+        dummy = self.root / "Z50II_bitmap.NEF"
+        dummy.write_bytes(b"")
+        boxes, note = recorded_focus_boxes(dummy, (5568, 3712), meta=meta)
+        self.assertEqual(len(boxes), 1)
+        self.assertIn("AF points", note)
+        x0, y0, x1, y1 = boxes[0]
+        self.assertLess(x0, 0.5)
+        self.assertGreater(x1, 0.5)
+        self.assertLess(y0, 0.5)
+        self.assertGreater(y1, 0.5)
+
     def test_d5600_39pt_af_and_z50_bitmap_af(self):
         # D5600 v0100 39-point Multi-CAM 4800DX: point 1 (center C6) + point 6 (C7)
         d56 = bytearray(30)
