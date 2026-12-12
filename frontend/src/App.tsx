@@ -288,6 +288,16 @@ export function App() {
   ]);
 
   const recommendedCount = useMemo(() => photos.filter((p) => p.recommended).length, [photos]);
+  const exportCounts = useMemo(() => {
+    const present = new Set(photos.map((p) => p.key));
+    const countPresent = (keys: string[]) => keys.reduce((n, k) => (present.has(k) ? n + 1 : n), 0);
+    const lists = Object.keys(review.lists)
+      .sort()
+      .map((name) => ({ name, count: countPresent(review.lists[name]) }));
+    const favourites = countPresent(review.favourites);
+    const any = recommendedCount + favourites + lists.reduce((n, l) => n + l.count, 0);
+    return { favourites, lists, any };
+  }, [photos, review.favourites, review.lists, recommendedCount]);
   const hasActiveFilters =
     collection !== "All photos" ||
     dateFilter !== "All dates" ||
@@ -352,6 +362,7 @@ export function App() {
         scanTotal={studio?.scanTotal ?? 0}
         totalCount={photos.length}
         recommendedCount={recommendedCount}
+        canExport={exportCounts.any > 0}
         viewMode={vp.viewMode}
         hasSelection={Boolean(selectedPhoto)}
         customListNames={Object.keys(review.lists).sort()}
@@ -579,6 +590,8 @@ export function App() {
         sourceFolder={studio?.folder ?? ""}
         folderName={studio?.folderName ?? "photos"}
         recommendedCount={recommendedCount}
+        favouritesCount={exportCounts.favourites}
+        listCounts={exportCounts.lists}
         mode={studio?.mode ?? "sharpness"}
         onClose={() => setCopyModalOpen(false)}
         onCopied={(msg) => notify(msg, "info")}

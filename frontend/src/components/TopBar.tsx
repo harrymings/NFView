@@ -22,6 +22,7 @@ export interface TopBarProps {
   readonly scanTotal: number;
   readonly totalCount: number;
   readonly recommendedCount: number;
+  readonly canExport?: boolean;
   readonly viewMode: ViewMode;
   readonly hasSelection: boolean;
   readonly customListNames: string[];
@@ -51,6 +52,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   scanTotal,
   totalCount,
   recommendedCount,
+  canExport,
   viewMode,
   hasSelection,
   customListNames,
@@ -270,14 +272,12 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onOpenCopyModal}
-          disabled={busy || recommendedCount === 0}
+          disabled={busy || !(canExport ?? recommendedCount > 0)}
+          title="Export Recommended, Favourites, or a custom list"
           className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary-container text-on-primary-fixed font-semibold text-xs shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3)] hover:brightness-110 transition-all duration-200 active:scale-95 disabled:opacity-40"
         >
           <Copy className="w-3.5 h-3.5" />
-          <span>Export Picks</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-on-primary-fixed/15 text-[11px] font-mono tabular-nums">
-            {recommendedCount}
-          </span>
+          <span>Export</span>
         </button>
       </div>
     </header>

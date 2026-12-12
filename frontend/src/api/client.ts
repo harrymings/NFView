@@ -68,9 +68,17 @@ export const studioApi = {
     requestJson<{ ok: boolean }>("/api/open-editor", { method: "POST", body: JSON.stringify({ key }) }),
   deletePhoto: (key: string) =>
     requestJson<StudioStateResponse>("/api/delete", { method: "POST", body: JSON.stringify({ key }) }),
-  copyRecommended: (parentDir: string, folderName: string, includeReports: boolean) =>
+  copyRecommended: (
+    parentDir: string,
+    folderName: string,
+    includeReports: boolean,
+    source: ExportSource = "recommended",
+    listName = ""
+  ) =>
     requestJson<{ copied: number; skipped: number; destination: string; reports: string[] }>("/api/copy", {
       method: "POST",
-      body: JSON.stringify({ parentDir, folderName, includeReports }),
+      body: JSON.stringify({ parentDir, folderName, includeReports, source, listName }),
     }),
 };
+
+export type ExportSource = "recommended" | "favourites" | "list";

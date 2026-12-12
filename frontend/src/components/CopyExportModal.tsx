@@ -1,32 +1,85 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { FolderOpen, X } from "lucide-react";
-import { studioApi } from "../api/client";
+import { studioApi, type ExportSource } from "../api/client";
 
 export interface CopyExportModalProps {
   readonly open: boolean;
   readonly sourceFolder: string;
   readonly folderName: string;
   readonly recommendedCount: number;
+  readonly favouritesCount: number;
+  readonly listCounts: ReadonlyArray<{ name: string; count: number }>;
   readonly mode: "sharpness" | "stacking";
   readonly onClose: () => void;
   readonly onCopied: (message: string) => void;
 }
+
+// Option value: "recommended" | "favourites" | "list:<name>"
+type SourceValue = string;
+
+const slug = (text: string) =>
+  text
+    .trim()
+    .replace(/[<>:"/\\|?*]+/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/[. ]+$/, "") || "list";
 
 export const CopyExportModal: React.FC<CopyExportModalProps> = ({
   open,
   sourceFolder,
   folderName,
   recommendedCount,
+  favouritesCount,
+  listCounts,
   mode,
   onClose,
   onCopied,
 }) => {
   const defaultParent = sourceFolder.replace(/[\\/][^\\/]+$/, "") || sourceFolder;
   const [parentDir, setParentDir] = useState(defaultParent);
-  const [newName, setNewName] = useState(`${folderName}-${mode === "stacking" ? "stackable" : "focused"}`);
+  const [sourceValue, setSourceValue] = useState<SourceValue>("recommended");
+  const [newName, setNewName] = useState("");
+  const [nameEdited, setNameEdited] = useState(false);
   const [includeReports, setIncludeReports] = useState(false);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState("");
+
+  const options = useMemo(
+    () => [
+      {
+        value: "recommended",
+        label: mode === "stacking" ? "Recommended (stackable photos)" : "Recommended (sharpest photos)",
+        count: recommendedCount,
+        suffix: mode === "stacking" ? "stackable" : "focused",
+      },
+      { value: "favourites", label: "Favourites", count: favouritesCount, suffix: "favourites" },
+      ...listCounts.map((l) => ({
+        value: `list:${l.name}`,
+        label: `List: ${l.name}`,
+        count: l.count,
+        suffix: slug(l.name),
+      })),
+    ],
+    [recommendedCount, favouritesCount, listCounts, mode]
+  );
+
+  const selected = options.find((o) => o.value === sourceValue) ?? options[0];
+
+  // Reset when the modal opens: start on the first non-empty source.
+  useEffect(() => {
+    if (!open) return;
+    const first = options.find((o) => o.count > 0) ?? options[0];
+    setSourceValue(first.value);
+    setNameEdited(false);
+    setError("");
+    setParentDir(defaultParent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Keep the suggested folder name in sync with the chosen source until the user edits it.
+  useEffect(() => {
+    if (!nameEdited) setNewName(`${folderName}-${selected.suffix}`);
+  }, [selected.suffix, folderName, nameEdited]);
 
   if (!open) return null;
 
@@ -44,7 +97,14 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
     setError("");
     setCopying(true);
     try {
-      const summary = await studioApi.copyRecommended(parentDir, newName, includeReports);
+      let source: ExportSource = "recommended";
+      let listName = "";
+      if (selected.value === "favourites") source = "favourites";
+      else if (selected.value.startsWith("list:")) {
+        source = "list";
+        listName = selected.value.slice(5);
+      }
+      const summary = await studioApi.copyRecommended(parentDir, newName, includeReports, source, listName);
       onCopied(`Copied ${summary.copied} photos into ${summary.destination}`);
       onClose();
     } catch (err) {
@@ -61,9 +121,7 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
         className="w-full max-w-md rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden"
       >
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-on-surface">
-            Export {recommendedCount} Recommended Originals
-          </h3>
+          <h3 className="text-sm font-semibold text-on-surface">Export Originals</h3>
           <button
             type="button"
             onClick={onClose}
@@ -77,6 +135,21 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
           <p className="text-on-surface-variant">
             Originals and sidecars (.xmp/.pp3/.dop) are copied safely without altering your source folder.
           </p>
+
+          <label className="block space-y-1.5">
+            <span className="text-on-surface-variant font-medium">Export from</span>
+            <select
+              value={selected.value}
+              onChange={(e) => setSourceValue(e.target.value)}
+              className="w-full h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] text-on-surface focus:outline-none focus:border-primary"
+            >
+              {options.map((o) => (
+                <option key={o.value} value={o.value} disabled={o.count === 0} className="bg-surface-container">
+                  {o.label} ({o.count})
+                </option>
+              ))}
+            </select>
+          </label>
 
           <div className="space-y-1.5">
             <span className="text-on-surface-variant font-medium">Parent folder</span>
@@ -103,7 +176,10 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
             <input
               type="text"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                setNewName(e.target.value);
+                setNameEdited(true);
+              }}
               className="w-full h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] font-mono text-on-surface"
             />
           </label>
@@ -131,10 +207,10 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
           </button>
           <button
             type="submit"
-            disabled={copying}
+            disabled={copying || selected.count === 0}
             className="h-8 px-5 rounded-full bg-primary-container text-on-primary-fixed text-xs font-semibold disabled:opacity-50"
           >
-            {copying ? "Copying…" : `Export ${recommendedCount} Picks`}
+            {copying ? "Copying…" : `Export ${selected.count} Photo${selected.count === 1 ? "" : "s"}`}
           </button>
         </div>
       </form>

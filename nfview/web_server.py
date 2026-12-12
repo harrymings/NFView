@@ -681,7 +681,17 @@ class StudioState:
             self.recompute_cutoff_locked()
         self._save_review_state()
 
-    def copy_recommended(self, parent_dir: str, folder_name: str, include_reports: bool) -> dict[str, Any]:
+    def copy_recommended(
+        self,
+        parent_dir: str,
+        folder_name: str,
+        include_reports: bool,
+        source_kind: str = "recommended",
+        list_name: str = "",
+    ) -> dict[str, Any]:
+        """Copy originals selected by sharpness cutoff, Favourites, or a custom list."""
+        if source_kind not in ("recommended", "favourites", "list"):
+            raise ValueError(f"Unknown export source: {source_kind}")
         parent = Path(parent_dir).expanduser().resolve()
         if not parent.is_dir():
             raise ValueError("Choose an existing parent folder.")
@@ -706,6 +716,21 @@ class StudioState:
             cutoff = self.cutoff
             mode = self.mode
             source = self.source
+            if source_kind == "favourites":
+                selected_keys: set[str] | None = set(self.favourites)
+            elif source_kind == "list":
+                if list_name not in self.custom_lists:
+                    raise ValueError("Custom list not found.")
+                selected_keys = set(self.custom_lists[list_name])
+            else:
+                selected_keys = None
+
+        if selected_keys is not None:
+            # Export exactly the chosen photos, regardless of the sharpness cutoff.
+            results = [r for r in results if not r.error and self.photo_key(r.path) in selected_keys]
+            cutoff = float("-inf")
+            if not results:
+                raise ValueError("There are no photos in that selection to export.")
 
         copied, skipped = copy_ranked_images(results, cutoff, destination, source=source)
         reports: list[str] = []
@@ -909,6 +934,8 @@ def create_server(
                         str(body.get("parentDir", state.source.parent)),
                         str(body.get("folderName", "")),
                         bool(body.get("includeReports", False)),
+                        source_kind=str(body.get("source", "recommended")),
+                        list_name=str(body.get("listName", "")),
                     )
                     self._send_json(HTTPStatus.OK, summary)
                     return

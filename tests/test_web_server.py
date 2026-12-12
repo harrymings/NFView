@@ -121,6 +121,48 @@ class WebServerTests(unittest.TestCase):
             self._get("/api/preview?key=../outside.jpg")
         self.assertEqual(trav.exception.code, 403)
 
+    def test_export_favourites_and_custom_list(self):
+        _, payload = self._post("/api/keep-percent", {"keepPercent": 50})
+        keys = sorted(p["key"] for p in payload["photos"])
+        self.assertEqual(len(keys), 2)
+        sub_key = next(k for k in keys if k.startswith("sub/"))
+        root_key = next(k for k in keys if not k.startswith("sub/"))
+
+        self._post("/api/review", {"action": "pick", "key": root_key})
+        self._post("/api/review", {"action": "create_list", "listName": "List 1"})
+        self._post("/api/review", {"action": "add_to_list", "key": sub_key, "listName": "List 1"})
+
+        with tempfile.TemporaryDirectory() as out_tmp:
+            out = Path(out_tmp)
+            _, fav = self._post(
+                "/api/copy",
+                {"parentDir": str(out), "folderName": "favs", "includeReports": False, "source": "favourites"},
+            )
+            self.assertEqual(fav["copied"], 1)
+            self.assertTrue((out / "favs" / root_key).is_file())
+            self.assertFalse((out / "favs" / sub_key).exists())
+
+            _, lst = self._post(
+                "/api/copy",
+                {
+                    "parentDir": str(out),
+                    "folderName": "list1",
+                    "includeReports": False,
+                    "source": "list",
+                    "listName": "List 1",
+                },
+            )
+            self.assertEqual(lst["copied"], 1)
+            self.assertTrue((out / "list1" / sub_key).is_file())
+            self.assertFalse((out / "list1" / root_key).exists())
+
+            with self.assertRaises(HTTPError) as missing:
+                self._post(
+                    "/api/copy",
+                    {"parentDir": str(out), "folderName": "nope", "source": "list", "listName": "Missing"},
+                )
+            self.assertEqual(missing.exception.code, 400)
+
     def test_shutdown_grace_cleared_by_reload_and_folder_choose(self):
         # Transient /api/shutdown sets grace timestamp without immediately stopping server
         code, res = self._post("/api/shutdown", {})
