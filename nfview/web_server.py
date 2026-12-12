@@ -726,7 +726,8 @@ class StudioState:
                 selected_keys = None
 
         if selected_keys is not None:
-            # Export exactly the chosen photos, regardless of the sharpness cutoff.
+            # Export exactly the chosen photos, regardless of score. Pending scan
+            # entries have score -inf and still pass the -inf cutoff below.
             results = [r for r in results if not r.error and self.photo_key(r.path) in selected_keys]
             cutoff = float("-inf")
             if not results:

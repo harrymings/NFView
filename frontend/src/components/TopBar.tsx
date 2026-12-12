@@ -272,8 +272,12 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onOpenCopyModal}
-          disabled={busy || !(canExport ?? recommendedCount > 0)}
-          title="Export Recommended, Favourites, or a custom list"
+          disabled={!(canExport ?? (!busy && recommendedCount > 0))}
+          title={busy && canExport
+            ? "Export Favourites or custom lists while the scan finishes"
+            : busy
+              ? "Wait for the scan to finish before exporting recommended photos"
+              : "Export Recommended, Favourites, or a custom list"}
           className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary-container text-on-primary-fixed font-semibold text-xs shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3)] hover:brightness-110 transition-all duration-200 active:scale-95 disabled:opacity-40"
         >
           <Copy className="w-3.5 h-3.5" />
