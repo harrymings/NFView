@@ -38,6 +38,8 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   const holdTimerRef = useRef<number | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const didHoldScrollRef = useRef(false);
+  const prevPhotosRef = useRef(photos);
+  const prevShowFilmstripRef = useRef(showFilmstrip);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
@@ -181,12 +183,26 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   useEffect(() => stopHoldScroll, [stopHoldScroll]);
 
   useEffect(() => {
-    if (viewMode !== "loupe" || !selectedKey || !ribbonRef.current) return;
-    const active = ribbonRef.current.querySelector(`[data-thumb-key="${CSS.escape(selectedKey)}"]`);
-    if (active instanceof HTMLElement) {
-      active.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }
-  }, [selectedKey, viewMode, burstRows]);
+    const listOrVisibilityChanged = prevPhotosRef.current !== photos || !prevShowFilmstripRef.current;
+    prevPhotosRef.current = photos;
+    prevShowFilmstripRef.current = showFilmstrip;
+
+    if (viewMode !== "loupe" || !showFilmstrip || !selectedKey || !ribbonRef.current) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const container = ribbonRef.current;
+      if (!container) return;
+      const active = container.querySelector(`[data-thumb-key="${CSS.escape(selectedKey)}"]`);
+      if (active instanceof HTMLElement) {
+        active.scrollIntoView({
+          behavior: listOrVisibilityChanged ? "auto" : "smooth",
+          inline: "center",
+          block: "nearest",
+        });
+        updateScrollButtons();
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [selectedKey, viewMode, showFilmstrip, photos, burstRows, updateScrollButtons]);
 
   if (viewMode === "grid") {
     // Burst sections: each burst gets a header + its own card grid;
