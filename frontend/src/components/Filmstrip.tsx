@@ -13,6 +13,7 @@ export interface FilmstripProps {
   readonly review: ReviewState;
   readonly viewMode: ViewMode;
   readonly showFilmstrip: boolean;
+  readonly filterKey: string;
   /** Burst rows (groups + single photos) when burst grouping is on; null when off. */
   readonly burstRows?: BurstRow[] | null;
   readonly onSelect: (key: string) => void;
@@ -28,6 +29,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   review,
   viewMode,
   showFilmstrip,
+  filterKey,
   burstRows = null,
   onSelect,
   onDoubleClickPhoto,
@@ -38,7 +40,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   const holdTimerRef = useRef<number | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const didHoldScrollRef = useRef(false);
-  const prevPhotosRef = useRef(photos);
+  const prevFilterKeyRef = useRef(filterKey);
   const prevShowFilmstripRef = useRef(showFilmstrip);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -183,8 +185,8 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   useEffect(() => stopHoldScroll, [stopHoldScroll]);
 
   useEffect(() => {
-    const listOrVisibilityChanged = prevPhotosRef.current !== photos || !prevShowFilmstripRef.current;
-    prevPhotosRef.current = photos;
+    const filterOrVisibilityChanged = prevFilterKeyRef.current !== filterKey || !prevShowFilmstripRef.current;
+    prevFilterKeyRef.current = filterKey;
     prevShowFilmstripRef.current = showFilmstrip;
 
     if (viewMode !== "loupe" || !showFilmstrip || !selectedKey || !ribbonRef.current) return;
@@ -194,7 +196,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       const active = container.querySelector(`[data-thumb-key="${CSS.escape(selectedKey)}"]`);
       if (active instanceof HTMLElement) {
         active.scrollIntoView({
-          behavior: listOrVisibilityChanged ? "auto" : "smooth",
+          behavior: filterOrVisibilityChanged ? "auto" : "smooth",
           inline: "center",
           block: "nearest",
         });
@@ -202,7 +204,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       }
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [selectedKey, viewMode, showFilmstrip, photos, burstRows, updateScrollButtons]);
+  }, [selectedKey, viewMode, showFilmstrip, filterKey, updateScrollButtons]);
 
   if (viewMode === "grid") {
     // Burst sections: each burst gets a header + its own card grid;

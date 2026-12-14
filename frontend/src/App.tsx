@@ -538,6 +538,7 @@ export function App() {
         review={review}
         viewMode={vp.viewMode}
         showFilmstrip={vp.showFilmstrip}
+        filterKey={`${collection}|${dateFilter}|${timeFilter}|${sortBy}|${sortOrder}|${burstEnabled}|${burstThresholdSeconds}|${bestPerGroupOnly}`}
         burstRows={burstRows}
         onSelect={selectByKey}
         onDoubleClickPhoto={(key) => {
