@@ -11,6 +11,7 @@ try:
 except ImportError:
     rawpy = None
 
+from nfview.metadata import recorded_focus_boxes
 from nfview.resources import RAW_EXTENSIONS
 
 def _rgb_preview(image: Image.Image, size: int) -> np.ndarray:
@@ -95,17 +96,71 @@ def full_image_for(path: Path) -> tuple[np.ndarray, str]:
             raise RuntimeError("RAW decoding failed and no camera JPEG is available. " + str(error)) from error
 
 
+def _frame_sharpness_score(
+    gray: np.ndarray,
+    focus_boxes: list[tuple[float, float, float, float]] | None = None,
+) -> float:
+    """Rank subject & AF-point crispness higher than sharp background clutter."""
+    height, width = gray.shape[:2]
+    smooth = cv2.GaussianBlur(gray, (5, 5), 1.1)
+    lap = cv2.Laplacian(smooth, cv2.CV_32F)
+    energy = lap * lap
+    if height < 24 or width < 24:
+        return float(energy.mean())
+
+    border_y = max(1, height // 20)
+    border_x = max(1, width // 20)
+    roi = energy[border_y : height - border_y, border_x : width - border_x]
+    rh, rw = roi.shape
+    grid = 6
+    tiles = np.zeros((grid, grid), dtype=np.float64)
+    for row in range(grid):
+        for col in range(grid):
+            patch = roi[row * rh // grid : (row + 1) * rh // grid, col * rw // grid : (col + 1) * rw // grid]
+            tiles[row, col] = float(patch.mean()) if patch.size else 0.0
+
+    inner = tiles[1:5, 1:5]
+    center = tiles[2:4, 2:4]
+    outer = np.concatenate([tiles[0, :], tiles[5, :], tiles[1:5, 0], tiles[1:5, 5]])
+    center_med = float(np.median(center))
+    outer_med = float(np.median(outer))
+    subject = 0.6 * center_med + 0.4 * float(np.percentile(inner, 70))
+    prominence = min(2.5, max(0.35, (subject / (outer_med + 4.0)) ** 0.7))
+    backfocus = (center_med / (outer_med + 1e-6)) ** 2.0 if outer_med > 5.0 and center_med < outer_med * 0.95 else 1.0
+    frame_score = float(subject * prominence * max(0.15, backfocus))
+
+    if focus_boxes:
+        mask = np.zeros((height, width), dtype=bool)
+        for x0, y0, x1, y1 in focus_boxes:
+            bw = max(0.0, x1 - x0) * width
+            bh = max(0.0, y1 - y0) * height
+            pad_x = max(12.0, bw * 0.15)
+            pad_y = max(12.0, bh * 0.15)
+            ix0 = max(0, int(np.floor(x0 * width - pad_x)))
+            iy0 = max(0, int(np.floor(y0 * height - pad_y)))
+            ix1 = min(width, int(np.ceil(x1 * width + pad_x)))
+            iy1 = min(height, int(np.ceil(y1 * height + pad_y)))
+            if ix1 > ix0 and iy1 > iy0:
+                mask[iy0:iy1, ix0:ix1] = True
+        covered = int(mask.sum()) / float(height * width)
+        if 0.0005 <= covered <= 0.55:
+            af_energy = float(energy[mask].mean())
+            af_prom = min(2.5, max(0.35, (af_energy / (outer_med + 4.0)) ** 0.7))
+            af_score = af_energy * af_prom
+            return float(0.75 * af_score + 0.25 * frame_score)
+
+    return frame_score
+
+
 def sharpness_score(path: Path) -> float:
     image = preview_for(path)
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     height, width = gray.shape
-    border_y = max(1, height // 20)
-    border_x = max(1, width // 20)
-    center = gray[border_y : height - border_y, border_x : width - border_x]
-    # The 4-neighbour Laplacian of 8-bit pixels fits in signed 16 bits.
-    laplacian = cv2.Laplacian(center, cv2.CV_16S)
-    _, deviation = cv2.meanStdDev(laplacian)
-    return float(deviation[0, 0] ** 2)
+    try:
+        boxes, _ = recorded_focus_boxes(path, (width, height))
+    except (OSError, ValueError):
+        boxes = []
+    return _frame_sharpness_score(gray, boxes)
 
 def _feature_image(image: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)

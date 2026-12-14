@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from nfview.exporting import copy_ranked_images
-from nfview.imaging import _fit_preview, sharpness_score
+from nfview.imaging import _fit_preview, _frame_sharpness_score, sharpness_score
 from nfview.metadata import format_metadata_text, read_photo_metadata, recorded_focus_boxes
 from nfview.models import ImageScore
 from nfview.resources import OUTPUT_MARKER
@@ -160,6 +160,32 @@ class ScoringTests(TempFolder):
         Image.open(small).resize((4800, 3201), Image.NEAREST).save(large, quality=95)
         # Large JPEGs are reduced to the same preview size before scoring.
         self.assertGreater(sharpness_score(large), 0)
+
+    def test_sharp_subject_on_bokeh_beats_blurred_subject_on_sharp_mesh(self):
+        rng = np.random.default_rng(7)
+        h, w = 800, 1200
+
+        # 1. Sharp subject in the center against a smooth bokeh background.
+        sharp_subject = np.full((h, w), 110, dtype=np.uint8)
+        subject_patch = rng.integers(30, 230, (240, 240), dtype=np.uint8)
+        sharp_subject[280:520, 480:720] = subject_patch
+
+        # 2. Out-of-focus subject in front of a crisp high-contrast wire mesh background.
+        oof_mesh = np.full((h, w), 40, dtype=np.uint8)
+        oof_mesh[::8, :] = 220
+        oof_mesh[:, ::8] = 220
+        blurred_patch = np.full((260, 260), 120, dtype=np.uint8)
+        oof_mesh[270:530, 470:730] = blurred_patch
+
+        sharp_score = _frame_sharpness_score(sharp_subject)
+        mesh_score = _frame_sharpness_score(oof_mesh)
+        self.assertGreater(sharp_score, mesh_score)
+
+        # Localized center AF box boosts the contrast even further.
+        af_box = [(0.42, 0.38, 0.58, 0.62)]
+        sharp_af = _frame_sharpness_score(sharp_subject, af_box)
+        mesh_af = _frame_sharpness_score(oof_mesh, af_box)
+        self.assertGreater(sharp_af / max(1e-6, mesh_af), sharp_score / max(1e-6, mesh_score))
 
 
 class MetadataAndAFTests(TempFolder):

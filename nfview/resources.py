@@ -37,6 +37,6 @@ APP_ICON_ICO = base64.b64encode((Path(__file__).parent / "assets" / "NFView.ico"
 
 APP_ICON_PNG = base64.b64encode((Path(__file__).parent / "assets" / "NFView.png").read_bytes()).decode("ascii")
 
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 CONFIG_FILENAME = ".image-screener-settings.json"
