@@ -79,8 +79,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   } | null>(null);
 
   const [stageSize, setStageSize] = useState({ w: 1440, h: 900 });
-  const [naturalSize, setNaturalSize] = useState({ w: 0, h: 0 });
-  const [imgLoaded, setImgLoaded] = useState(false);
+  const [loadedInfo, setLoadedInfo] = useState<{ key: string; w: number; h: number } | null>(null);
   const [zoomAnchor, setZoomAnchor] = useState<{ x: number; y: number; id: number } | null>(null);
   const [marqueeBox, setMarqueeBox] = useState<{
     x0: number;
@@ -142,26 +141,28 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  useEffect(() => {
+  const imgLoaded = Boolean(
+    photo && loadedInfo && loadedInfo.key === photo.key && loadedInfo.w > 0 && loadedInfo.h > 0
+  );
+  const matchingDetails = photo && details && details.key === photo.key ? details : null;
+
+  useLayoutEffect(() => {
     const img = loadedImgRef.current;
     if (
       photo &&
       img &&
       img.complete &&
       img.naturalWidth > 0 &&
+      img.naturalHeight > 0 &&
       img.getAttribute("src") === previewUrl(photo.key)
     ) {
-      setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
-      setImgLoaded(true);
-    } else {
-      setImgLoaded(false);
-      setNaturalSize({ w: 0, h: 0 });
+      setLoadedInfo({ key: photo.key, w: img.naturalWidth, h: img.naturalHeight });
     }
   }, [photo?.key]);
 
   const rect = useMemo(() => {
-    const iw = naturalSize.w || details?.width || 1600;
-    const ih = naturalSize.h || details?.height || 1066;
+    const iw = (imgLoaded && loadedInfo ? loadedInfo.w : 0) || matchingDetails?.width || 1600;
+    const ih = (imgLoaded && loadedInfo ? loadedInfo.h : 0) || matchingDetails?.height || 1066;
     const availW = Math.max(120, stageSize.w - safeInsets.left - safeInsets.right);
     const availH = Math.max(120, stageSize.h - safeInsets.top - safeInsets.bottom);
     const fitScale = Math.min(availW / iw, availH / ih, 1.0);
@@ -179,7 +180,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     const left = centerX + pan.x - drawW / 2;
     const top = centerY + pan.y - drawH / 2;
     return { left, top, drawW, drawH, fitScale, scale, centerX, centerY, iw, ih };
-  }, [stageSize, safeInsets, naturalSize, details?.width, details?.height, zoom, pan]);
+  }, [stageSize, safeInsets, imgLoaded, loadedInfo, matchingDetails?.width, matchingDetails?.height, zoom, pan]);
 
   const visRect = useMemo(() => {
     const visLeft = Math.max(0, Math.floor(rect.left));
@@ -676,6 +677,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       ) : (
         <>
           <img
+            key={photo.key}
             ref={loadedImgRef}
             src={previewUrl(photo.key)}
             alt={photo.name}
@@ -683,8 +685,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
             draggable={false}
             onLoad={(e) => {
               const t = e.currentTarget;
-              setNaturalSize({ w: t.naturalWidth, h: t.naturalHeight });
-              setImgLoaded(true);
+              setLoadedInfo({ key: photo.key, w: t.naturalWidth, h: t.naturalHeight });
             }}
             style={{
               left: `${rect.left}px`,
@@ -692,7 +693,9 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               width: `${rect.drawW}px`,
               height: `${rect.drawH}px`,
             }}
-            className="absolute max-w-none max-h-none select-none pointer-events-none transition-opacity duration-200"
+            className={`absolute max-w-none max-h-none object-contain select-none pointer-events-none transition-opacity duration-200 ${
+              imgLoaded ? "opacity-100" : "opacity-0"
+            }`}
           />
 
           <canvas
@@ -714,6 +717,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               className="absolute inset-0 pointer-events-none overflow-hidden"
             >
               <img
+                key={comparePhoto.key}
                 src={previewUrl(comparePhoto.key)}
                 alt={comparePhoto.name}
                 draggable={false}
@@ -723,7 +727,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
                   width: `${rect.drawW}px`,
                   height: `${rect.drawH}px`,
                 }}
-                className="absolute max-w-none max-h-none select-none pointer-events-none"
+                className="absolute max-w-none max-h-none object-contain select-none pointer-events-none"
               />
             </div>
           )}
@@ -731,7 +735,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
           {/* Vector Nikon AF Rectangles & Custom Grids */}
           <svg className="absolute inset-0 w-full h-full pointer-events-none">
             {showAf &&
-              details?.focusBoxes.map(([x0, y0, x1, y1], i) => {
+              imgLoaded &&
+              matchingDetails?.focusBoxes.map(([x0, y0, x1, y1], i) => {
                 const bx = rect.left + x0 * rect.drawW;
                 const by = rect.top + y0 * rect.drawH;
                 const bw = Math.max(8, (x1 - x0) * rect.drawW);
@@ -751,7 +756,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
                 );
               })}
 
-            {showGrid &&
+            {imgLoaded &&
+              showGrid &&
               gridLines.map((line, idx) => (
                 <g key={idx}>
                   <line
@@ -774,9 +780,9 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               ))}
           </svg>
 
-          {showAf && details && details.focusBoxes.length === 0 && (
+          {showAf && imgLoaded && matchingDetails && matchingDetails.focusBoxes.length === 0 && (
             <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-full bg-surface-container/75 liquid-glass text-xs text-secondary pointer-events-none">
-              {details.focusNote}
+              {matchingDetails.focusNote}
             </div>
           )}
 
