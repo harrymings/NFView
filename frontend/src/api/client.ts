@@ -65,7 +65,10 @@ export const studioApi = {
   revealInExplorer: (key: string) =>
     requestJson<{ ok: boolean }>("/api/reveal", { method: "POST", body: JSON.stringify({ key }) }),
   openInEditor: (key: string) =>
-    requestJson<{ ok: boolean }>("/api/open-editor", { method: "POST", body: JSON.stringify({ key }) }),
+    requestJson<{ ok: boolean; launched?: boolean; alreadyOpen?: boolean }>("/api/open-editor", {
+      method: "POST",
+      body: JSON.stringify({ key }),
+    }),
   deletePhoto: (key: string) =>
     requestJson<StudioStateResponse>("/api/delete", { method: "POST", body: JSON.stringify({ key }) }),
   copyRecommended: (

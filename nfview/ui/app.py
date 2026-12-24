@@ -19,7 +19,7 @@ from PIL import Image, ImageTk
 
 from nfview.resources import APP_ICON_ICO, APP_ICON_PNG, APP_NAME, CONFIG_FILENAME
 from nfview.models import ImageScore
-from nfview.platform import configure_display, enable_dark_titlebar, open_in_photoshop, native_menu_is_active, reveal_in_explorer
+from nfview.platform import configure_display, enable_dark_titlebar, open_in_editor, open_in_photoshop, native_menu_is_active, reveal_in_explorer
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.scanning import folder_signature
 from nfview.stacking import stack_images
@@ -369,10 +369,10 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
             if not self.current.path.is_file():
                 raise FileNotFoundError("This photo is missing or offline. Reconnect its drive or choose another photo.")
             if self.editor_path:
-                editor=Path(self.editor_path)
+                editor = Path(self.editor_path)
                 if not editor.is_file():
                     raise FileNotFoundError("Your chosen application is unavailable. Choose another application in Edit → Settings, or restore the Photoshop default.")
-                subprocess.Popen([str(editor),str(self.current.path.resolve())])
+                open_in_editor(self.current.path, str(editor))
             else:
                 open_in_photoshop(self.current.path)
         except OSError as error:

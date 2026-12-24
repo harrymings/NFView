@@ -21,6 +21,7 @@ export function App() {
     setSelectedKey,
     details,
     loadingDetails,
+    openingEditor,
     toast,
     notify,
     preloadNeighbor,
@@ -371,6 +372,7 @@ export function App() {
         hasActiveFilters={hasActiveFilters}
         editorLabel={editorLabel}
         editorPathHint={settings.editor_path || studio?.detectedEditor || ""}
+        openingEditor={openingEditor}
         onChooseFolder={chooseFolder}
         onRescan={() => rescan(false)}
         onCancelScan={cancelScan}
@@ -383,7 +385,7 @@ export function App() {
           }
         }}
         onRevealExplorer={() => selectedPhoto && revealInExplorer(selectedPhoto.key)}
-        onOpenEditor={() => selectedPhoto && openInEditor(selectedPhoto.key)}
+        onOpenEditor={() => selectedPhoto && openInEditor(selectedPhoto.key, editorLabel)}
         onOpenCustomize={() => setCustomizeOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenCopyModal={() => setCopyModalOpen(true)}

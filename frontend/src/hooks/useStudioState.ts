@@ -7,9 +7,12 @@ export function useStudioState() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [details, setDetails] = useState<PhotoDetails | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [openingEditor, setOpeningEditor] = useState(false);
   const [toast, setToast] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const detailsCacheRef = useRef<Map<string, PhotoDetails>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
+  const openingEditorRef = useRef(false);
+  const openingTimerRef = useRef<number | null>(null);
   const initializedRef = useRef(false);
 
   const notify = useCallback((text: string, kind: "error" | "info" = "info") => {
@@ -220,10 +223,29 @@ export function useStudioState() {
   );
 
   const openInEditor = useCallback(
-    async (key: string) => {
+    async (key: string, editorName = "Photoshop") => {
+      if (openingEditorRef.current) return;
+      openingEditorRef.current = true;
+      setOpeningEditor(true);
+      if (openingTimerRef.current) {
+        window.clearTimeout(openingTimerRef.current);
+        openingTimerRef.current = null;
+      }
       try {
-        await studioApi.openInEditor(key);
+        const res = await studioApi.openInEditor(key);
+        if (res.alreadyOpen) {
+          notify(`Already opening or open in ${editorName}`, "info");
+        } else {
+          notify(`Opening in ${editorName}…`, "info");
+        }
+        openingTimerRef.current = window.setTimeout(() => {
+          openingEditorRef.current = false;
+          setOpeningEditor(false);
+          openingTimerRef.current = null;
+        }, 1200);
       } catch (err) {
+        openingEditorRef.current = false;
+        setOpeningEditor(false);
         notify(err instanceof Error ? err.message : "Could not open photo editor.", "error");
       }
     },
@@ -253,6 +275,7 @@ export function useStudioState() {
     setSelectedKey,
     details,
     loadingDetails,
+    openingEditor,
     toast,
     notify,
     refreshState,

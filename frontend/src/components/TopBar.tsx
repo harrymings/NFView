@@ -31,6 +31,7 @@ export interface TopBarProps {
   readonly hasActiveFilters: boolean;
   readonly editorLabel: string;
   readonly editorPathHint: string;
+  readonly openingEditor?: boolean;
   readonly onChooseFolder: () => void;
   readonly onRescan: () => void;
   readonly onCancelScan: () => void;
@@ -61,6 +62,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   hasActiveFilters,
   editorLabel,
   editorPathHint,
+  openingEditor = false,
   onChooseFolder,
   onRescan,
   onCancelScan,
@@ -242,13 +244,16 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          onClick={onOpenEditor}
-          disabled={!hasSelection}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onOpenEditor();
+          }}
+          disabled={!hasSelection || openingEditor}
           title={editorPathHint ? `Open in ${editorLabel} (${editorPathHint})` : `Open in ${editorLabel}`}
           className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-bright/30 hover:bg-surface-bright/55 text-xs font-medium text-on-surface-variant hover:text-on-surface disabled:opacity-35 transition-all active:scale-95"
         >
           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-          <span>{editorLabel}</span>
+          <span>{openingEditor ? "Opening…" : editorLabel}</span>
         </button>
 
         <button

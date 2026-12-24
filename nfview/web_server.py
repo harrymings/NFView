@@ -30,7 +30,7 @@ from nfview.exporting import copy_ranked_images, export_report
 from nfview.imaging import full_image_for, preview_for
 from nfview.metadata import format_metadata_text, read_capture_timestamp, read_photo_metadata, recorded_focus_boxes
 from nfview.models import ImageScore
-from nfview.platform import find_photoshop, open_in_photoshop, read_launch_config, reveal_in_explorer, write_launch_config
+from nfview.platform import find_photoshop, open_in_editor, open_in_photoshop, read_launch_config, reveal_in_explorer, write_launch_config
 from nfview.resources import CONFIG_FILENAME, SUPPORTED_EXTENSIONS
 from nfview.scanning import discover_images, scan_folder
 from nfview.ui.collections import _move_to_recycle_bin
@@ -917,14 +917,8 @@ def create_server(
                 if route == "/api/open-editor":
                     target = state.resolve_photo(str(body.get("key", "")))
                     editor = state.get_overlay_settings().get("editor_path", "")
-                    if editor:
-                        ed_path = Path(editor)
-                        if not ed_path.is_file():
-                            raise FileNotFoundError("Configured external editor could not be found.")
-                        subprocess.Popen([str(ed_path), str(target.resolve())])
-                    else:
-                        open_in_photoshop(target)
-                    self._send_json(HTTPStatus.OK, {"ok": True})
+                    launched = open_in_editor(target, editor)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "launched": launched, "alreadyOpen": not launched})
                     return
                 if route == "/api/delete":
                     state.delete_photo(str(body.get("key", "")))

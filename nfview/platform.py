@@ -1,9 +1,12 @@
 """Platform functionality for NFView."""
 from __future__ import annotations
+from dataclasses import dataclass
 import ctypes
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 
@@ -112,17 +115,171 @@ def find_photoshop() -> Path | None:
     return max(candidates, key=_year_sort_key) if candidates else None
 
 
-def open_in_photoshop(path: Path) -> None:
-    photoshop = find_photoshop()
-    if photoshop is not None:
-        subprocess.Popen([str(photoshop), str(path)])
+@dataclass
+class _EditorLaunchRecord:
+    launched_at: float
+    cooldown: float
+    seen_camera_raw_hwnd: int = 0
+
+
+_EDITOR_LAUNCH_LOCK = threading.Lock()
+_EDITOR_LAUNCHES: dict[str, _EditorLaunchRecord] = {}
+
+
+def reset_editor_launch_state() -> None:
+    """Clear tracked editor launch records (used by tests)."""
+    with _EDITOR_LAUNCH_LOCK:
+        _EDITOR_LAUNCHES.clear()
+
+
+def _find_window_by_class(class_name: str) -> int:
+    """Return the first visible top-level HWND matching class_name on Windows, else 0."""
+    if sys.platform != "win32":
+        return 0
+    try:
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        class_buf = ctypes.create_unicode_buffer(128)
+        found_hwnd = 0
+
+        @enum_proc_type
+        def _visit(hwnd: int, _lparam: int) -> bool:
+            nonlocal found_hwnd
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            user32.GetClassNameW(hwnd, class_buf, 128)
+            if class_buf.value == class_name:
+                found_hwnd = int(hwnd)
+                return False
+            return True
+
+        user32.EnumWindows(_visit, 0)
+        return found_hwnd
+    except Exception:
+        return 0
+
+
+def _focus_window(hwnd: int) -> bool:
+    """Bring an existing editor or Camera Raw window to the foreground on Windows."""
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        fg_hwnd = user32.GetForegroundWindow()
+        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+        cur_tid = kernel32.GetCurrentThreadId()
+        attached = False
+        if fg_tid and cur_tid and fg_tid != cur_tid:
+            attached = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        try:
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        finally:
+            if attached:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+        return True
+    except Exception:
+        return False
+
+
+def _focus_photoshop_async(norm_key: str, timeout: float = 6.0) -> None:
+    """Watch briefly for Camera Raw / Photoshop to appear and bring it to front."""
+    if sys.platform != "win32":
         return
 
-    if hasattr(os, "startfile"):
-        os.startfile(str(path))
-        return
+    def _worker() -> None:
+        deadline = time.monotonic() + timeout
+        focused_ps = False
+        while time.monotonic() < deadline:
+            acr_hwnd = _find_window_by_class("CameraRaw_WindowClass")
+            if acr_hwnd:
+                with _EDITOR_LAUNCH_LOCK:
+                    rec = _EDITOR_LAUNCHES.get(norm_key)
+                    if rec is not None:
+                        rec.seen_camera_raw_hwnd = acr_hwnd
+                _focus_window(acr_hwnd)
+                return
+            if not focused_ps:
+                ps_hwnd = _find_window_by_class("Photoshop")
+                if ps_hwnd:
+                    _focus_window(ps_hwnd)
+                    focused_ps = True
+            time.sleep(0.25)
 
-    raise FileNotFoundError("Adobe Photoshop was not found, and this platform has no associated-file opener.")
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def open_in_editor(path: Path, editor_path: str = "") -> bool:
+    """Open ``path`` in ``editor_path`` or Photoshop, deduplicating active Camera Raw launches.
+
+    Returns ``True`` when a new open command was dispatched, or ``False`` when the
+    same file is already opening or currently active inside Adobe Camera Raw.
+    """
+    resolved = Path(os.path.normpath(str(path.resolve())))
+    if not resolved.is_file():
+        raise FileNotFoundError("This photo is missing or offline. Reconnect its drive or choose another photo.")
+
+    custom_exe: Path | None = None
+    if editor_path.strip():
+        custom_exe = Path(editor_path.strip())
+        if not custom_exe.is_file():
+            raise FileNotFoundError("Configured external editor could not be found.")
+
+    photoshop_exe = custom_exe if custom_exe is not None else find_photoshop()
+    is_photoshop = photoshop_exe is not None and photoshop_exe.stem.lower().startswith("photoshop")
+    norm_key = os.path.normcase(str(resolved))
+
+    with _EDITOR_LAUNCH_LOCK:
+        now = time.monotonic()
+        acr_hwnd = _find_window_by_class("CameraRaw_WindowClass") if is_photoshop else 0
+        ps_hwnd = _find_window_by_class("Photoshop") if is_photoshop else 0
+
+        if is_photoshop and not acr_hwnd:
+            # Clear records from a Camera Raw dialog session that has already been closed.
+            closed_keys = [k for k, rec in _EDITOR_LAUNCHES.items() if rec.seen_camera_raw_hwnd != 0]
+            for k in closed_keys:
+                _EDITOR_LAUNCHES.pop(k, None)
+
+        rec = _EDITOR_LAUNCHES.get(norm_key)
+        if rec is not None:
+            if acr_hwnd:
+                rec.seen_camera_raw_hwnd = acr_hwnd
+                _focus_window(acr_hwnd)
+                return False
+            if rec.seen_camera_raw_hwnd == 0 and (now - rec.launched_at) < rec.cooldown:
+                if ps_hwnd:
+                    _focus_window(ps_hwnd)
+                return False
+
+        if photoshop_exe is not None:
+            subprocess.Popen([str(photoshop_exe), str(resolved)])
+        elif hasattr(os, "startfile"):
+            os.startfile(str(resolved))
+        else:
+            raise FileNotFoundError("Adobe Photoshop was not found, and this platform has no associated-file opener.")
+
+        cooldown = (5.0 if ps_hwnd else 15.0) if is_photoshop else 3.0
+        _EDITOR_LAUNCHES[norm_key] = _EditorLaunchRecord(
+            launched_at=now,
+            cooldown=cooldown,
+            seen_camera_raw_hwnd=acr_hwnd,
+        )
+
+    if is_photoshop:
+        if acr_hwnd:
+            _focus_window(acr_hwnd)
+        else:
+            _focus_photoshop_async(norm_key)
+    return True
+
+
+def open_in_photoshop(path: Path) -> bool:
+    return open_in_editor(path)
 
 
 def reveal_in_explorer(path: Path) -> None:

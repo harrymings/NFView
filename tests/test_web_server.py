@@ -5,6 +5,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -12,6 +13,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 from PIL import Image
 
+from nfview.platform import reset_editor_launch_state
 from nfview.web_server import StudioState, create_server
 
 
@@ -221,6 +223,68 @@ class WebServerTests(unittest.TestCase):
                 self.state.cancel_event.set()
                 srv.shutdown()
                 srv.server_close()
+
+    def test_open_editor_deduplicates_rapid_and_active_camera_raw_launches(self):
+        reset_editor_launch_state()
+        fake_ps = self.root / "Photoshop.exe"
+        fake_ps.write_bytes(b"MZ")
+        _, _, raw = self._get("/api/state")
+        keys = sorted(p["key"] for p in json.loads(raw.decode("utf-8"))["photos"])
+        first_key, second_key = keys[0], keys[1]
+
+        windows = {"CameraRaw_WindowClass": 0, "Photoshop": 101}
+        spawned: list[list[str]] = []
+        focused: list[int] = []
+        clock = {"now": 100.0}
+
+        with (
+            patch("nfview.platform.find_photoshop", return_value=fake_ps),
+            patch("nfview.platform._find_window_by_class", side_effect=lambda cls: windows.get(cls, 0)),
+            patch("nfview.platform._focus_window", side_effect=lambda hwnd: focused.append(hwnd) or True),
+            patch("nfview.platform._focus_photoshop_async"),
+            patch("nfview.platform.subprocess.Popen", side_effect=lambda cmd: spawned.append(list(cmd))),
+            patch("nfview.platform.time.monotonic", side_effect=lambda: clock["now"]),
+        ):
+            # 1. First click launches Photoshop once
+            code, res1 = self._post("/api/open-editor", {"key": first_key})
+            self.assertEqual(code, 200)
+            self.assertTrue(res1["launched"])
+            self.assertFalse(res1["alreadyOpen"])
+            self.assertEqual(len(spawned), 1)
+
+            # 2. Rapid duplicate click during startup/decode cooldown is suppressed
+            clock["now"] = 100.4
+            code, res2 = self._post("/api/open-editor", {"key": first_key})
+            self.assertEqual(code, 200)
+            self.assertFalse(res2["launched"])
+            self.assertTrue(res2["alreadyOpen"])
+            self.assertEqual(len(spawned), 1)
+
+            # 3. Camera Raw modal opens and remains open past cooldown: same image stays deduplicated
+            windows["CameraRaw_WindowClass"] = 555
+            clock["now"] = 125.0
+            code, res3 = self._post("/api/open-editor", {"key": first_key})
+            self.assertEqual(code, 200)
+            self.assertFalse(res3["launched"])
+            self.assertTrue(res3["alreadyOpen"])
+            self.assertEqual(len(spawned), 1)
+            self.assertIn(555, focused)
+
+            # 4. Different image while Camera Raw is open still opens once
+            code, res4 = self._post("/api/open-editor", {"key": second_key})
+            self.assertEqual(code, 200)
+            self.assertTrue(res4["launched"])
+            self.assertEqual(len(spawned), 2)
+
+            # 5. Once Camera Raw dialog closes, re-opening the first image launches cleanly again
+            windows["CameraRaw_WindowClass"] = 0
+            clock["now"] = 140.0
+            code, res5 = self._post("/api/open-editor", {"key": first_key})
+            self.assertEqual(code, 200)
+            self.assertTrue(res5["launched"])
+            self.assertEqual(len(spawned), 3)
+
+        reset_editor_launch_state()
 
 
 if __name__ == "__main__":
