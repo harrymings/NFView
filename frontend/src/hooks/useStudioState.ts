@@ -8,8 +8,17 @@ export function useStudioState() {
   const [details, setDetails] = useState<PhotoDetails | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [openingEditor, setOpeningEditor] = useState(false);
+  const [mediaRev, setMediaRev] = useState(0);
   const [toast, setToast] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const detailsCacheRef = useRef<Map<string, PhotoDetails>>(new Map());
+  const studioRef = useRef<StudioStateResponse | null>(null);
+  studioRef.current = studio;
+  const selectedKeyRef = useRef<string | null>(null);
+  selectedKeyRef.current = selectedKey;
+  const detailsRef = useRef<PhotoDetails | null>(null);
+  detailsRef.current = details;
+  const mediaRevRef = useRef(0);
+  mediaRevRef.current = mediaRev;
   const toastTimerRef = useRef<number | null>(null);
   const openingEditorRef = useRef(false);
   const openingTimerRef = useRef<number | null>(null);
@@ -56,10 +65,36 @@ export function useStudioState() {
   }, [studio?.busy, refreshState]);
 
   useEffect(() => {
+    const checkExternalMediaUpdate = () => {
+      studioApi.ping().catch(() => {});
+      const key = selectedKeyRef.current;
+      if (!key) return;
+      studioApi
+        .getDetails(key)
+        .then((res) => {
+          const prev = detailsRef.current;
+          const changed =
+            prev &&
+            prev.key === key &&
+            ((res.etag && prev.etag && res.etag !== prev.etag) ||
+              res.width !== prev.width ||
+              res.height !== prev.height);
+          if (changed) {
+            detailsCacheRef.current.clear();
+            detailsCacheRef.current.set(key, res);
+            setDetails(res);
+            setMediaRev((v) => v + 1);
+          }
+        })
+        .catch(() => {});
+    };
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        studioApi.ping().catch(() => {});
+        checkExternalMediaUpdate();
       }
+    };
+    const onFocus = () => {
+      checkExternalMediaUpdate();
     };
     const onPageHide = (e: PageTransitionEvent) => {
       if (e.persisted) return;
@@ -70,9 +105,11 @@ export function useStudioState() {
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("pagehide", onPageHide);
     };
   }, []);
@@ -114,8 +151,9 @@ export function useStudioState() {
 
   const preloadNeighbor = useCallback((neighborKey: string | null) => {
     if (!neighborKey) return;
+    const rot = studioRef.current?.review.rotations?.[neighborKey] ?? 0;
     const img = new Image();
-    img.src = previewUrl(neighborKey);
+    img.src = previewUrl(neighborKey, rot, mediaRevRef.current);
     if (!detailsCacheRef.current.has(neighborKey)) {
       studioApi
         .getDetails(neighborKey)
@@ -199,6 +237,21 @@ export function useStudioState() {
       try {
         const res = await studioApi.reviewAction(body);
         setStudio((prev) => (prev ? { ...prev, review: res.review } : prev));
+        if ((body.action === "rotate_left" || body.action === "rotate_right") && body.key) {
+          const rotKey = body.key;
+          detailsCacheRef.current.delete(rotKey);
+          if (selectedKeyRef.current === rotKey) {
+            studioApi
+              .getDetails(rotKey)
+              .then((nextDetails) => {
+                detailsCacheRef.current.set(rotKey, nextDetails);
+                if (selectedKeyRef.current === rotKey) {
+                  setDetails(nextDetails);
+                }
+              })
+              .catch(() => {});
+          }
+        }
         if (body.action === "add_to_list" && body.listName) {
           notify(`★ Added to “${body.listName}”`, "info");
         }
@@ -276,6 +329,7 @@ export function useStudioState() {
     details,
     loadingDetails,
     openingEditor,
+    mediaRev,
     toast,
     notify,
     refreshState,

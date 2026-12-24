@@ -15,6 +15,9 @@ export interface ViewportCanvasProps {
   readonly photo: PhotoItem | null;
   readonly details: PhotoDetails | null;
   readonly comparePhoto: PhotoItem | null;
+  readonly rotation?: number;
+  readonly compareRotation?: number;
+  readonly mediaRev?: number;
   readonly settings: OverlaySettings;
   readonly safeInsets: SafeInsets;
   readonly showAf: boolean;
@@ -41,6 +44,9 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   photo,
   details,
   comparePhoto,
+  rotation = 0,
+  compareRotation = 0,
+  mediaRev = 0,
   settings,
   safeInsets,
   showAf,
@@ -141,8 +147,10 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     return () => ro.disconnect();
   }, []);
 
+  const photoMediaKey = photo ? `${photo.key}:${rotation}:${mediaRev}` : "";
+  const compareMediaKey = comparePhoto ? `${comparePhoto.key}:${compareRotation}:${mediaRev}` : "";
   const imgLoaded = Boolean(
-    photo && loadedInfo && loadedInfo.key === photo.key && loadedInfo.w > 0 && loadedInfo.h > 0
+    photo && loadedInfo && loadedInfo.key === photoMediaKey && loadedInfo.w > 0 && loadedInfo.h > 0
   );
   const matchingDetails = photo && details && details.key === photo.key ? details : null;
 
@@ -154,11 +162,11 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       img.complete &&
       img.naturalWidth > 0 &&
       img.naturalHeight > 0 &&
-      img.getAttribute("src") === previewUrl(photo.key)
+      img.getAttribute("src") === previewUrl(photo.key, rotation, mediaRev)
     ) {
-      setLoadedInfo({ key: photo.key, w: img.naturalWidth, h: img.naturalHeight });
+      setLoadedInfo({ key: photoMediaKey, w: img.naturalWidth, h: img.naturalHeight });
     }
-  }, [photo?.key]);
+  }, [photo?.key, photoMediaKey, rotation, mediaRev]);
 
   const rect = useMemo(() => {
     const iw = (imgLoaded && loadedInfo ? loadedInfo.w : 0) || matchingDetails?.width || 1600;
@@ -322,7 +330,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       canvas.style.height = `${ch}px`;
       canvas.style.transform = "translate3d(0px, 0px, 0)";
       paintedPoseRef.current = {
-        photoKey: photo?.key,
+        photoKey: photoMediaKey || undefined,
         left: rect.left,
         top: rect.top,
         drawW: rect.drawW,
@@ -346,13 +354,13 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     visRect.top,
     visRect.w,
     visRect.h,
-    photo?.key,
+    photoMediaKey,
   ]);
 
   useLayoutEffect(() => {
     const canvas = overlayCanvasRef.current;
     const pose = paintedPoseRef.current;
-    if (!canvas || !pose || pose.photoKey !== photo?.key || (!showPeaking && !showClipping) || pose.drawW < 1 || pose.drawH < 1) {
+    if (!canvas || !pose || pose.photoKey !== (photoMediaKey || undefined) || (!showPeaking && !showClipping) || pose.drawW < 1 || pose.drawH < 1) {
       if (canvas) {
         const ctx = canvas.getContext("2d");
         ctx?.clearRect(0, 0, canvas.width, canvas.height);
@@ -677,15 +685,15 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       ) : (
         <>
           <img
-            key={photo.key}
+            key={photoMediaKey}
             ref={loadedImgRef}
-            src={previewUrl(photo.key)}
+            src={previewUrl(photo.key, rotation, mediaRev)}
             alt={photo.name}
             crossOrigin="anonymous"
             draggable={false}
             onLoad={(e) => {
               const t = e.currentTarget;
-              setLoadedInfo({ key: photo.key, w: t.naturalWidth, h: t.naturalHeight });
+              setLoadedInfo({ key: photoMediaKey, w: t.naturalWidth, h: t.naturalHeight });
             }}
             style={{
               left: `${rect.left}px`,
@@ -717,8 +725,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               className="absolute inset-0 pointer-events-none overflow-hidden"
             >
               <img
-                key={comparePhoto.key}
-                src={previewUrl(comparePhoto.key)}
+                key={compareMediaKey}
+                src={previewUrl(comparePhoto.key, compareRotation, mediaRev)}
                 alt={comparePhoto.name}
                 draggable={false}
                 style={{
@@ -818,11 +826,11 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
                   </button>
                 </div>
                 <img
-                  src={previewUrl(comparePhoto.key)}
+                  src={previewUrl(comparePhoto.key, compareRotation, mediaRev)}
                   alt={comparePhoto.name}
                   onDoubleClick={() => onCompareSplitChange(0.5)}
                   title="Double-click to reset split"
-                  className="w-full h-24 object-cover rounded-xl cursor-pointer"
+                  className="w-full h-24 object-contain bg-surface-container-lowest/80 rounded-xl cursor-pointer"
                 />
               </div>
             </>
@@ -970,7 +978,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
                 className="relative rounded-lg overflow-hidden bg-surface-container-lowest/90 cursor-crosshair border border-white/10"
               >
                 <img
-                  src={thumbUrl(photo.key)}
+                  src={thumbUrl(photo.key, rotation, mediaRev)}
                   alt={`${photo.name} navigator`}
                   draggable={false}
                   className="w-full h-full object-fill opacity-55 pointer-events-none"

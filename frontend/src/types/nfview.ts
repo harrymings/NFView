@@ -21,6 +21,7 @@ export interface ReviewState {
   rejected: string[];
   locked: string[];
   lists: Record<string, string[]>;
+  rotations?: Record<string, number>;
 }
 
 export interface PhotoItem {
@@ -65,6 +66,7 @@ export interface PhotoMetadata {
 
 export interface PhotoDetails {
   key: string;
+  etag?: string;
   width: number;
   height: number;
   source: string;

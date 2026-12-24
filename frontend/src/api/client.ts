@@ -19,8 +19,10 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export const thumbUrl = (key: string): string => `/api/thumb?key=${encodeURIComponent(key)}`;
-export const previewUrl = (key: string): string => `/api/preview?key=${encodeURIComponent(key)}`;
+export const thumbUrl = (key: string, rot = 0, rev = 0): string =>
+  `/api/thumb?key=${encodeURIComponent(key)}${rot ? `&rot=${rot}` : ""}${rev ? `&v=${rev}` : ""}`;
+export const previewUrl = (key: string, rot = 0, rev = 0): string =>
+  `/api/preview?key=${encodeURIComponent(key)}${rot ? `&rot=${rot}` : ""}${rev ? `&v=${rev}` : ""}`;
 
 export const studioApi = {
   getState: () => requestJson<StudioStateResponse>("/api/state"),

@@ -11,6 +11,8 @@ export interface PhotoCardProps {
   readonly isRejected: boolean;
   readonly isLocked: boolean;
   readonly listNames: string[];
+  readonly rotation?: number;
+  readonly mediaRev?: number;
   readonly onSelect: (key: string) => void;
   readonly onDoubleClick: (key: string) => void;
 }
@@ -23,6 +25,8 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
   isRejected,
   isLocked,
   listNames,
+  rotation = 0,
+  mediaRev = 0,
   onSelect,
   onDoubleClick,
 }) => {
@@ -42,12 +46,12 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
       <div className="relative aspect-[3/2] w-full rounded-xl bg-surface-container-lowest overflow-hidden flex items-center justify-center">
         {!loaded && <div className="absolute inset-0 skeleton-shimmer" />}
         <img
-          src={thumbUrl(photo.key)}
+          src={thumbUrl(photo.key, rotation, mediaRev)}
           alt={photo.name}
           loading="lazy"
           decoding="async"
           onLoad={() => setLoaded(true)}
-          className={`max-w-full max-h-full object-cover w-full h-full transition-opacity duration-200 ${
+          className={`max-w-full max-h-full object-contain w-full h-full transition-opacity duration-200 ${
             loaded ? "opacity-100" : "opacity-0"
           }`}
         />

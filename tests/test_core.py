@@ -13,8 +13,8 @@ import numpy as np
 from PIL import Image
 
 from nfview.exporting import copy_ranked_images
-from nfview.imaging import _fit_preview, _frame_sharpness_score, sharpness_score
-from nfview.metadata import format_metadata_text, read_photo_metadata, recorded_focus_boxes
+from nfview.imaging import _fit_preview, _frame_sharpness_score, full_image_for, preview_for, sharpness_score
+from nfview.metadata import format_metadata_text, read_photo_metadata, read_xmp_orientation, recorded_focus_boxes
 from nfview.models import ImageScore
 from nfview.resources import OUTPUT_MARKER
 from nfview.scanning import discover_images, scan_folder
@@ -399,6 +399,52 @@ class MetadataAndAFTests(TempFolder):
         boxes50, note50 = recorded_focus_boxes(dummy, (5568, 3712), meta={"model": "NIKON Z 50", "af_info2": bytes(z50), "orientation": 1})
         self.assertEqual(len(boxes50), 3)
         self.assertIn("AF points", note50)
+
+    def test_xmp_sidecar_orientation_and_extra_turns_rotate_pixels_and_af(self):
+        import struct
+
+        # 320x240 landscape image with a bright marker at top-right (x near 319, y near 0).
+        pixels = np.zeros((240, 320, 3), dtype=np.uint8)
+        pixels[0:30, 290:320, 0] = 250
+        jpg = self.root / "DSC_3082.jpg"
+        Image.fromarray(pixels).save(jpg, quality=98)
+
+        # Without XMP: landscape (H=240, W=320)
+        self.assertEqual(preview_for(jpg, 360).shape[:2], (240, 320))
+
+        # Camera Raw sidecar with tiff:Orientation="8" (90° CCW -> upright vertical H=320, W=240)
+        xmp = self.root / "DSC_3082.xmp"
+        xmp.write_text(
+            '<x:xmpmeta><rdf:RDF><rdf:Description tiff:Orientation="8"/></rdf:RDF></x:xmpmeta>',
+            encoding="utf-8",
+        )
+        ori, mtime_ns = read_xmp_orientation(jpg)
+        self.assertEqual(ori, 8)
+        self.assertGreater(mtime_ns, 0)
+        self.assertEqual(read_photo_metadata(jpg)["orientation"], 8)
+
+        prev = preview_for(jpg, 360)
+        full_rgb, _ = full_image_for(jpg)
+        self.assertEqual(prev.shape[:2], (320, 240))
+        self.assertEqual(full_rgb.shape[:2], (320, 240))
+        # 90° CCW moves top-right marker into top-left corner (y near 0, x near 0)
+        self.assertGreater(int(full_rgb[10, 10, 0]), 200)
+        self.assertLess(int(full_rgb[305, 10, 0]), 30)
+
+        # Manual extra_turns=1 (90° CW) cancels 90° CCW back to landscape (H=240, W=320)
+        self.assertEqual(preview_for(jpg, 360, extra_turns=1).shape[:2], (240, 320))
+
+        # AF box near right-center in landscape (u=0.80, v=0.50) rotates to top-center (u=0.50, v=0.20) under extra_turns=3 (90° CCW)
+        af = bytearray(80)
+        af[0:4] = b"0402"
+        af[7] = 1
+        struct.pack_into("<6H", af, 62, 6000, 4000, 4800, 2000, 300, 300)
+        meta = {"model": "NIKON Z5_2", "af_info2": bytes(af), "orientation": 1, "maker_endian": "<"}
+        boxes_rot, _ = recorded_focus_boxes(jpg, (4000, 6000), meta=meta, extra_turns=3)
+        self.assertEqual(len(boxes_rot), 1)
+        rx0, ry0, rx1, ry1 = boxes_rot[0]
+        self.assertAlmostEqual((rx0 + rx1) / 2, 0.50, places=2)
+        self.assertAlmostEqual((ry0 + ry1) / 2, 0.20, places=2)
 
 
 class ClassicDarkroomUITests(TempFolder):

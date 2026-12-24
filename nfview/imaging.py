@@ -4,35 +4,77 @@ import io
 from pathlib import Path
 import cv2
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image
 
 try:
     import rawpy
 except ImportError:
     rawpy = None
 
-from nfview.metadata import recorded_focus_boxes
+from nfview.metadata import read_photo_metadata, read_xmp_orientation, recorded_focus_boxes
 from nfview.resources import RAW_EXTENSIONS
 
-def _rgb_preview(image: Image.Image, size: int) -> np.ndarray:
+
+def _apply_exif_orientation(pixels: np.ndarray, orientation: int) -> np.ndarray:
+    """Apply TIFF/EXIF Orientation (1..8) identically to PIL ImageOps.exif_transpose."""
+    if orientation == 2:
+        return np.fliplr(pixels)
+    if orientation == 3:
+        return np.rot90(pixels, 2)
+    if orientation == 4:
+        return np.flipud(pixels)
+    if orientation == 5:
+        return np.fliplr(np.rot90(pixels, 3))
+    if orientation == 6:
+        return np.rot90(pixels, 3)
+    if orientation == 7:
+        return np.fliplr(np.rot90(pixels, 1))
+    if orientation == 8:
+        return np.rot90(pixels, 1)
+    return pixels
+
+
+def _orient_pixels(pixels: np.ndarray, orientation: int, extra_turns: int = 0) -> np.ndarray:
+    out = _apply_exif_orientation(pixels, orientation)
+    turns = extra_turns % 4
+    if turns:
+        out = np.rot90(out, k=(-turns) % 4)
+    return np.ascontiguousarray(out)
+
+
+def _resolve_orientation(path: Path, embedded_ori: int) -> int:
+    """Resolve display orientation: XMP sidecar -> embedded EXIF -> outer RAW EXIF -> 1."""
+    xmp_ori, _ = read_xmp_orientation(path)
+    if xmp_ori in range(1, 9):
+        return xmp_ori
+    if embedded_ori in range(2, 9):
+        return embedded_ori
+    if path.suffix.lower() in RAW_EXTENSIONS:
+        outer_ori = int(read_photo_metadata(path).get("orientation", 1) or 1)
+        if outer_ori in range(2, 9):
+            return outer_ori
+    return 1
+
+
+def _rgb_preview_unoriented(image: Image.Image, size: int) -> tuple[np.ndarray, int]:
     # Small filmstrip images can use the JPEG decoder's native reduction.
     # Scoring keeps its full JPEG decode to match existing cached rankings.
+    emb_ori = int(image.getexif().get(274, 1) or 1)
     if size < PREVIEW_SIZE:
         image.draft("RGB", (size, size))
-    if image.getexif().get(274, 1) != 1:
-        image = ImageOps.exif_transpose(image)
     if image.mode != "RGB":
         image = image.convert("RGB")
     image.load()
     image.thumbnail((size, size))
-    return np.asarray(image)
+    return np.asarray(image), emb_ori
 
 
-def preview_for(path: Path, size: int = 1600) -> np.ndarray:
-    """Return a small RGB image, favoring the camera's embedded RAW preview."""
+def preview_for(path: Path, size: int = 1600, extra_turns: int = 0) -> np.ndarray:
+    """Return a small RGB image, honoring XMP/EXIF vertical orientation and user rotation."""
     if path.suffix.lower() not in RAW_EXTENSIONS:
         with Image.open(path) as image:
-            return _rgb_preview(image, size)
+            pixels, emb_ori = _rgb_preview_unoriented(image, size)
+        return _orient_pixels(pixels, _resolve_orientation(path, emb_ori), extra_turns)
 
     if rawpy is None:
         raise RuntimeError("RAW support is unavailable. Install dependencies with pip install -r requirements.txt.")
@@ -42,11 +84,14 @@ def preview_for(path: Path, size: int = 1600) -> np.ndarray:
             thumbnail = raw.extract_thumb()
             if thumbnail.format == rawpy.ThumbFormat.JPEG:
                 with Image.open(io.BytesIO(thumbnail.data)) as image:
-                    return _rgb_preview(image, size)
-            return _fit_preview(thumbnail.data, size)
+                    pixels, emb_ori = _rgb_preview_unoriented(image, size)
+                return _orient_pixels(pixels, _resolve_orientation(path, emb_ori), extra_turns)
+            pixels = _fit_preview(thumbnail.data, size)
+            return _orient_pixels(pixels, _resolve_orientation(path, 1), extra_turns)
         except rawpy.LibRawNoThumbnailError:
-            image = raw.postprocess(half_size=True, use_camera_wb=True, no_auto_bright=True)
-            return _fit_preview(image, size)
+            image = raw.postprocess(half_size=True, use_camera_wb=True, no_auto_bright=True, user_flip=0)
+            pixels = _fit_preview(image, size)
+            return _orient_pixels(pixels, _resolve_orientation(path, 1), extra_turns)
 
 
 PREVIEW_SIZE = 1600
@@ -61,20 +106,24 @@ def _fit_preview(image: np.ndarray, size: int = PREVIEW_SIZE) -> np.ndarray:
     size = (max(1, round(width * scale)), max(1, round(height * scale)))
     return cv2.resize(image, size, interpolation=cv2.INTER_AREA)
 
-def full_image_for(path: Path) -> tuple[np.ndarray, str]:
-    """Return inspection pixels and their source, without resizing camera JPEGs."""
+def full_image_for(path: Path, extra_turns: int = 0) -> tuple[np.ndarray, str]:
+    """Return inspection pixels and their source, honoring XMP/EXIF vertical orientation."""
     if path.suffix.lower() not in RAW_EXTENSIONS:
         with Image.open(path) as image:
-            return np.array(ImageOps.exif_transpose(image).convert("RGB")), "Full-resolution original"
+            emb_ori = int(image.getexif().get(274, 1) or 1)
+            pixels = np.asarray(image.convert("RGB"))
+        return _orient_pixels(pixels, _resolve_orientation(path, emb_ori), extra_turns), "Full-resolution original"
     if rawpy is None:
         raise RuntimeError("RAW support is unavailable. Install rawpy to view RAW files.")
     with rawpy.imread(str(path)) as raw:
         embedded = None
+        emb_ori = 1
         try:
             thumbnail = raw.extract_thumb()
             if thumbnail.format == rawpy.ThumbFormat.JPEG:
                 with Image.open(io.BytesIO(thumbnail.data)) as image:
-                    embedded = np.array(ImageOps.exif_transpose(image).convert("RGB"))
+                    emb_ori = int(image.getexif().get(274, 1) or 1)
+                    embedded = np.asarray(image.convert("RGB"))
             elif thumbnail.format == rawpy.ThumbFormat.BITMAP:
                 embedded = thumbnail.data
         except (rawpy.LibRawError, OSError, ValueError):
@@ -86,13 +135,25 @@ def full_image_for(path: Path) -> tuple[np.ndarray, str]:
             eh, ew = sorted(embedded.shape[:2])
             rh, rw = sorted((height, width))
             if eh >= rh * 0.95 and ew >= rw * 0.95:
-                return embedded, "Full-size camera JPEG (embedded in RAW)"
+                return (
+                    _orient_pixels(embedded, _resolve_orientation(path, emb_ori), extra_turns),
+                    "Full-size camera JPEG (embedded in RAW)",
+                )
         try:
-            return raw.postprocess(half_size=False, use_camera_wb=True,
-                                   no_auto_bright=True, output_bps=8), "Full-resolution RAW decode"
+            decoded = raw.postprocess(
+                half_size=False,
+                use_camera_wb=True,
+                no_auto_bright=True,
+                output_bps=8,
+                user_flip=0,
+            )
+            return _orient_pixels(decoded, _resolve_orientation(path, 1), extra_turns), "Full-resolution RAW decode"
         except rawpy.LibRawError as error:
             if embedded is not None:
-                return embedded, "Limited-resolution camera JPEG; RAW decoding unavailable"
+                return (
+                    _orient_pixels(embedded, _resolve_orientation(path, emb_ori), extra_turns),
+                    "Limited-resolution camera JPEG; RAW decoding unavailable",
+                )
             raise RuntimeError("RAW decoding failed and no camera JPEG is available. " + str(error)) from error
 
 

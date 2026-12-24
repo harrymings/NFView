@@ -28,7 +28,7 @@ from PIL import Image
 
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.imaging import full_image_for, preview_for
-from nfview.metadata import format_metadata_text, read_capture_timestamp, read_photo_metadata, recorded_focus_boxes
+from nfview.metadata import format_metadata_text, read_capture_timestamp, read_photo_metadata, read_xmp_orientation, recorded_focus_boxes
 from nfview.models import ImageScore
 from nfview.platform import find_photoshop, open_in_editor, open_in_photoshop, read_launch_config, reveal_in_explorer, write_launch_config
 from nfview.resources import CONFIG_FILENAME, SUPPORTED_EXTENSIONS
@@ -148,10 +148,11 @@ class StudioState:
         self.rejected: set[str] = set()
         self.locked: set[str] = set()
         self.custom_lists: dict[str, set[str]] = {}
+        self.rotations: dict[str, int] = {}
         self.settings: dict[str, Any] = {}
 
-        self.thumb_mem: OrderedDict[tuple[Path, int, int], bytes] = OrderedDict()
-        self.preview_mem: OrderedDict[tuple[Path, int, int], tuple[bytes, dict[str, Any]]] = OrderedDict()
+        self.thumb_mem: OrderedDict[tuple[Path, int, int, int, int], bytes] = OrderedDict()
+        self.preview_mem: OrderedDict[tuple[Path, int, int, int, int], tuple[bytes, dict[str, Any]]] = OrderedDict()
         self.decode_pool = ThreadPoolExecutor(max_workers=2)
         self.last_ping = time.monotonic()
         self.shutdown_requested_at: float | None = None
@@ -219,21 +220,29 @@ class StudioState:
                     for name, members in state.get("lists", {}).items()
                     if isinstance(members, list)
                 }
+                self.rotations = {
+                    str(k): int(deg) % 360
+                    for k, deg in state.get("rotations", {}).items()
+                    if isinstance(deg, (int, float)) and int(deg) % 360 in (90, 180, 270)
+                }
             except (OSError, ValueError, TypeError, AttributeError):
                 self.favourites = set()
                 self.rejected = set()
                 self.locked = set()
                 self.custom_lists = {}
+                self.rotations = {}
 
     def _save_review_state(self) -> None:
         with self.lock:
-            state = {
+            state: dict[str, Any] = {
                 "version": 1,
                 "favourites": sorted(self.favourites),
                 "rejected": sorted(self.rejected),
                 "locked": sorted(self.locked),
                 "lists": {name: sorted(members) for name, members in self.custom_lists.items()},
             }
+            if self.rotations:
+                state["rotations"] = {k: self.rotations[k] for k in sorted(self.rotations)}
             target = self.source / ".image-screener-review.json"
         try:
             tmp = target.with_suffix(".tmp")
@@ -507,6 +516,13 @@ class StudioState:
                 if self.custom_lists[list_name] & self.locked:
                     raise PermissionError("Unlock locked photos inside this list before deleting it.")
                 del self.custom_lists[list_name]
+            elif action in ("rotate_left", "rotate_right"):
+                delta = 270 if action == "rotate_left" else 90
+                next_deg = (self.rotations.get(key, 0) + delta) % 360
+                if next_deg == 0:
+                    self.rotations.pop(key, None)
+                else:
+                    self.rotations[key] = next_deg
             else:
                 raise ValueError(f"Unknown review action: {action}")
         self._save_review_state()
@@ -519,6 +535,7 @@ class StudioState:
                 "rejected": sorted(self.rejected),
                 "locked": sorted(self.locked),
                 "lists": {name: sorted(members) for name, members in sorted(self.custom_lists.items())},
+                "rotations": dict(sorted(self.rotations.items())),
             }
 
     def state_payload(self) -> dict[str, Any]:
@@ -567,25 +584,35 @@ class StudioState:
                 "photos": photos,
             }
 
-    def get_thumbnail_bytes(self, rel_key: str) -> bytes:
+    def _orientation_cache_state(self, rel_key: str, path: Path) -> tuple[int, int]:
+        _, xmp_mtime_ns = read_xmp_orientation(path)
+        with self.lock:
+            extra_turns = (self.rotations.get(rel_key, 0) // 90) % 4
+        return xmp_mtime_ns, extra_turns
+
+    def get_thumbnail_with_etag(self, rel_key: str) -> tuple[bytes, str]:
         path = self.resolve_photo(rel_key)
         st = path.stat()
-        cache_key = (path, st.st_size, st.st_mtime_ns)
+        xmp_mtime_ns, extra_turns = self._orientation_cache_state(rel_key, path)
+        cache_key = (path, st.st_size, st.st_mtime_ns, xmp_mtime_ns, extra_turns)
+        etag = f'"{hashlib.sha1(repr(cache_key).encode("utf-8")).hexdigest()[:20]}"'
         with self.lock:
             mem = self.thumb_mem.get(cache_key)
             if mem is not None:
                 self.thumb_mem.move_to_end(cache_key)
-                return mem
+                return mem, etag
 
         cache_root = self.source / ".image-screener-previews"
-        digest = hashlib.sha256(repr((path, st.st_size, st.st_mtime_ns, "web360")).encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(
+            repr((path, st.st_size, st.st_mtime_ns, xmp_mtime_ns, extra_turns, "web360_v2")).encode("utf-8")
+        ).hexdigest()
         disk_path = cache_root / f"{digest}.jpg"
         try:
             data = disk_path.read_bytes()
         except OSError:
-            rgb = preview_for(path, 360)
+            rgb = preview_for(path, 360, extra_turns=extra_turns)
             img = Image.fromarray(rgb)
-            img.thumbnail((360, 240), Image.Resampling.LANCZOS)
+            img.thumbnail((360, 360), Image.Resampling.LANCZOS)
             data = _encode_jpeg(img, quality=86)
             try:
                 cache_root.mkdir(exist_ok=True)
@@ -600,25 +627,30 @@ class StudioState:
             self.thumb_mem.move_to_end(cache_key)
             while len(self.thumb_mem) > 360:
                 self.thumb_mem.popitem(last=False)
-        return data
+        return data, etag
 
-    def _get_full_entry(self, rel_key: str) -> tuple[bytes, dict[str, Any]]:
+    def get_thumbnail_bytes(self, rel_key: str) -> bytes:
+        return self.get_thumbnail_with_etag(rel_key)[0]
+
+    def _get_full_entry(self, rel_key: str) -> tuple[bytes, dict[str, Any], str]:
         path = self.resolve_photo(rel_key)
         st = path.stat()
-        cache_key = (path, st.st_size, st.st_mtime_ns)
+        xmp_mtime_ns, extra_turns = self._orientation_cache_state(rel_key, path)
+        cache_key = (path, st.st_size, st.st_mtime_ns, xmp_mtime_ns, extra_turns)
+        etag = f'"{hashlib.sha1(repr(cache_key).encode("utf-8")).hexdigest()[:20]}"'
         with self.lock:
             hit = self.preview_mem.get(cache_key)
             if hit is not None:
                 self.preview_mem.move_to_end(cache_key)
-                return hit
+                return hit[0], hit[1], etag
 
-        pixels, source_label = full_image_for(path)
+        pixels, source_label = full_image_for(path, extra_turns=extra_turns)
         image = Image.fromarray(pixels)
         rgb = pixels if (pixels.ndim == 3 and pixels.shape[2] == 3 and pixels.dtype == np.uint8) else np.asarray(image.convert("RGB"))
         jpeg_bytes = _encode_jpeg(image, quality=92)
 
         meta = read_photo_metadata(path)
-        focus_boxes, focus_note = recorded_focus_boxes(path, image.size, meta=meta)
+        focus_boxes, focus_note = recorded_focus_boxes(path, image.size, meta=meta, extra_turns=extra_turns)
         sample = rgb[::4, ::4]
         hist = [np.bincount(sample[:, :, ch].ravel(), minlength=256).tolist() for ch in range(3)]
 
@@ -633,6 +665,7 @@ class StudioState:
 
         details = {
             "key": rel_key,
+            "etag": etag,
             "width": int(image.size[0]),
             "height": int(image.size[1]),
             "source": source_label,
@@ -658,7 +691,11 @@ class StudioState:
             self.preview_mem.move_to_end(cache_key)
             while len(self.preview_mem) > 10:
                 self.preview_mem.popitem(last=False)
-        return entry
+        return jpeg_bytes, details, etag
+
+    def get_preview_with_etag(self, rel_key: str) -> tuple[bytes, str]:
+        data, _, etag = self._get_full_entry(rel_key)
+        return data, etag
 
     def get_preview_bytes(self, rel_key: str) -> bytes:
         return self._get_full_entry(rel_key)[0]
@@ -675,6 +712,7 @@ class StudioState:
         with self.lock:
             self.favourites.discard(rel_key)
             self.rejected.discard(rel_key)
+            self.rotations.pop(rel_key, None)
             for members in self.custom_lists.values():
                 members.discard(rel_key)
             self.results = [r for r in self.results if r.path != path]
@@ -779,11 +817,26 @@ def create_server(
             self.end_headers()
             self.wfile.write(raw)
 
-        def _send_bytes(self, code: int, content_type: str, data: bytes, cache_control: str = "no-store") -> None:
+        def _send_bytes(
+            self,
+            code: int,
+            content_type: str,
+            data: bytes,
+            cache_control: str = "no-store",
+            etag: str | None = None,
+        ) -> None:
+            if etag and self.headers.get("If-None-Match") == etag:
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", cache_control)
+                self.end_headers()
+                return
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", cache_control)
+            if etag:
+                self.send_header("ETag", etag)
             self.end_headers()
             self.wfile.write(data)
 
@@ -806,12 +859,12 @@ def create_server(
                     self._send_json(HTTPStatus.OK, state.state_payload())
                     return
                 if route == "/api/thumb":
-                    data = state.get_thumbnail_bytes(key)
-                    self._send_bytes(HTTPStatus.OK, "image/jpeg", data, "private, max-age=3600")
+                    data, etag = state.get_thumbnail_with_etag(key)
+                    self._send_bytes(HTTPStatus.OK, "image/jpeg", data, "private, no-cache", etag=etag)
                     return
                 if route == "/api/preview":
-                    data = state.get_preview_bytes(key)
-                    self._send_bytes(HTTPStatus.OK, "image/jpeg", data, "private, max-age=300")
+                    data, etag = state.get_preview_with_etag(key)
+                    self._send_bytes(HTTPStatus.OK, "image/jpeg", data, "private, no-cache", etag=etag)
                     return
                 if route == "/api/details":
                     self._send_json(HTTPStatus.OK, state.get_details(key))

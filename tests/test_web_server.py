@@ -286,6 +286,57 @@ class WebServerTests(unittest.TestCase):
 
         reset_editor_launch_state()
 
+    def test_vertical_xmp_rotation_actions_and_etag_revalidation(self):
+        import io
+
+        key = "DSC_0001.jpg"
+        # Initial landscape dimensions 320x240
+        _, _, d0_raw = self._get(f"/api/details?key={key}")
+        d0 = json.loads(d0_raw.decode("utf-8"))
+        self.assertEqual((d0["width"], d0["height"]), (320, 240))
+
+        with urlopen(f"http://127.0.0.1:{self.port}/api/thumb?key={key}") as resp0:
+            etag0 = resp0.headers.get("ETag")
+            cache_ctl = resp0.headers.get("Cache-Control", "")
+            thumb0 = Image.open(io.BytesIO(resp0.read()))
+        self.assertTrue(etag0)
+        self.assertIn("no-cache", cache_ctl)
+        self.assertEqual(thumb0.size, (320, 240))
+
+        # Conditional GET with matching ETag returns 304 Not Modified
+        cond_req = Request(
+            f"http://127.0.0.1:{self.port}/api/thumb?key={key}",
+            headers={"If-None-Match": etag0},
+        )
+        with self.assertRaises(HTTPError) as not_mod:
+            urlopen(cond_req)
+        self.assertEqual(not_mod.exception.code, 304)
+
+        # In-app non-destructive Rotate Left -> 270° CW (90° CCW) -> vertical 240x320
+        _, rev = self._post("/api/review", {"action": "rotate_left", "key": key})
+        self.assertEqual(rev["review"]["rotations"][key], 270)
+
+        _, _, d1_raw = self._get(f"/api/details?key={key}")
+        d1 = json.loads(d1_raw.decode("utf-8"))
+        self.assertEqual((d1["width"], d1["height"]), (240, 320))
+        self.assertNotEqual(d1["etag"], d0["etag"])
+
+        with urlopen(f"http://127.0.0.1:{self.port}/api/thumb?key={key}") as resp1:
+            etag1 = resp1.headers.get("ETag")
+            thumb1 = Image.open(io.BytesIO(resp1.read()))
+        self.assertNotEqual(etag1, etag0)
+        self.assertEqual(thumb1.size, (240, 320))
+
+        # Rotate Right returns rotation back to 0 (omitted from rotations map)
+        _, rev2 = self._post("/api/review", {"action": "rotate_right", "key": key})
+        self.assertNotIn(key, rev2["review"]["rotations"])
+
+        # External XMP sidecar tiff:Orientation="8" automatically flips photo upright to 240x320
+        (self.root / "DSC_0001.xmp").write_text('<rdf:Description tiff:Orientation="8"/>', encoding="utf-8")
+        _, _, d2_raw = self._get(f"/api/details?key={key}")
+        d2 = json.loads(d2_raw.decode("utf-8"))
+        self.assertEqual((d2["width"], d2["height"]), (240, 320))
+
 
 if __name__ == "__main__":
     unittest.main()

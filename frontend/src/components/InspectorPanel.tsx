@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ChevronLeft, ChevronRight, Lock, Pin, PinOff, Star, Trash2, Unlock, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, Pin, PinOff, RotateCcw, RotateCw, Star, Trash2, Unlock, X } from "lucide-react";
 import type { PhotoDetails, PhotoItem } from "../types/nfview";
 
 export interface InspectorPanelProps {
@@ -17,6 +17,8 @@ export interface InspectorPanelProps {
   readonly onTogglePick: () => void;
   readonly onToggleReject: () => void;
   readonly onToggleLock: () => void;
+  readonly onRotateLeft: () => void;
+  readonly onRotateRight: () => void;
   readonly onDeletePhoto: () => void;
 }
 
@@ -35,6 +37,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onTogglePick,
   onToggleReject,
   onToggleLock,
+  onRotateLeft,
+  onRotateRight,
   onDeletePhoto,
 }) => {
   const histogramSvg = useMemo(() => {
@@ -175,6 +179,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         >
           {isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
           <span>{isLocked ? "Locked" : "Lock"}</span>
+        </button>
+      </div>
+
+      {/* Non-Destructive Orientation Rotate Pills */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onRotateLeft}
+          disabled={!photo}
+          title="Rotate 90° counter-clockwise ([)"
+          className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full text-xs font-medium bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface transition-all duration-200 active:scale-95 disabled:opacity-40"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Rotate Left</span>
+        </button>
+        <button
+          type="button"
+          onClick={onRotateRight}
+          disabled={!photo}
+          title="Rotate 90° clockwise (])"
+          className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full text-xs font-medium bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface transition-all duration-200 active:scale-95 disabled:opacity-40"
+        >
+          <RotateCw className="w-3.5 h-3.5" />
+          <span>Rotate Right</span>
         </button>
       </div>
 

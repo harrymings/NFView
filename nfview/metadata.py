@@ -1,6 +1,7 @@
 """Metadata functionality for NFView."""
 from __future__ import annotations
 
+import re
 import struct
 from pathlib import Path
 from typing import Any
@@ -101,6 +102,31 @@ def _extract_jpeg_exif_slice(data: bytes) -> bytes | None:
     return None
 
 
+_XMP_ORIENTATION_RE = re.compile(
+    r'(?:tiff:Orientation\s*=\s*["\']([1-8])["\']|<tiff:Orientation>\s*([1-8])\s*</tiff:Orientation>)'
+)
+
+
+def read_xmp_orientation(path: Path) -> tuple[int | None, int]:
+    """Read authoritative ``tiff:Orientation`` (1..8) and mtime_ns from an adjacent .xmp sidecar."""
+    for candidate in (path.with_suffix(".xmp"), path.with_name(path.name + ".xmp")):
+        try:
+            st = candidate.stat()
+        except OSError:
+            continue
+        try:
+            with candidate.open("rb") as f:
+                text = f.read(65536).decode("utf-8", errors="ignore")
+            match = _XMP_ORIENTATION_RE.search(text)
+            if match:
+                val = int(match.group(1) or match.group(2))
+                return val, st.st_mtime_ns
+            return None, st.st_mtime_ns
+        except (OSError, ValueError):
+            return None, st.st_mtime_ns
+    return None, 0
+
+
 def read_photo_metadata(path: Path) -> dict[str, Any]:
     """Fast single-pass metadata & Nikon MakerNote reader (< 2 ms for typical NEF/JPEG).
 
@@ -195,6 +221,10 @@ def read_photo_metadata(path: Path) -> dict[str, Any]:
 
     if not meta:
         return _read_metadata_fallback(path)
+    xmp_ori, _ = read_xmp_orientation(path)
+    if xmp_ori is not None:
+        meta["exif_orientation"] = meta.get("orientation", 1)
+        meta["orientation"] = xmp_ori
     meta.setdefault("endian", endian)
     return meta
 
@@ -235,6 +265,10 @@ def _read_metadata_fallback(path: Path) -> dict[str, Any]:
             meta["iso"] = int(vals[0] if isinstance(vals, list) else vals)
         except (AttributeError, IndexError, TypeError, ValueError):
             pass
+    xmp_ori, _ = read_xmp_orientation(path)
+    if xmp_ori is not None:
+        meta["exif_orientation"] = meta.get("orientation", 1)
+        meta["orientation"] = xmp_ori
     return meta
 
 
@@ -304,7 +338,7 @@ def _apply_dx_crop(
     return mapped
 
 
-def recorded_focus_boxes(path, preview_size, meta: dict[str, Any] | None = None):
+def recorded_focus_boxes(path, preview_size, meta: dict[str, Any] | None = None, extra_turns: int = 0):
     """Decode Nikon's recorded AF areas; never infer focus from image content.
 
     Supports Nikon Z5 II / EXPEED 7 (AFInfo2 v04xx single-box & active-point
@@ -410,16 +444,21 @@ def recorded_focus_boxes(path, preview_size, meta: dict[str, Any] | None = None)
             return [], "Recorded autofocus points fall outside the cropped image area."
 
         orientation = int(meta.get("orientation") or 1)
-        # Some RAW previews omit rotation. Match the image actually displayed.
-        if path.suffix.lower() in RAW_EXTENSIONS and orientation in (5, 6, 7, 8):
+        # Some RAW previews omit rotation. Match the image actually displayed when unrotated.
+        if extra_turns % 4 == 0 and path.suffix.lower() in RAW_EXTENSIONS and orientation in (5, 6, 7, 8):
             if (preview_size[0] > preview_size[1]) == (width > height):
                 orientation = 1
 
+        turns = extra_turns % 4
+
         def orient(u: float, v: float) -> tuple[float, float]:
-            return {
+            ou, ov = {
                 1: (u, v), 2: (1 - u, v), 3: (1 - u, 1 - v), 4: (u, 1 - v),
                 5: (v, u), 6: (1 - v, u), 7: (1 - v, 1 - u), 8: (v, 1 - u),
             }.get(orientation, (u, v))
+            for _ in range(turns):
+                ou, ov = 1.0 - ov, ou
+            return ou, ov
 
         oriented = []
         for left, top, right, bottom in boxes:

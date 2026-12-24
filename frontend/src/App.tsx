@@ -22,6 +22,7 @@ export function App() {
     details,
     loadingDetails,
     openingEditor,
+    mediaRev,
     toast,
     notify,
     preloadNeighbor,
@@ -199,6 +200,15 @@ export function App() {
     }
   }, [selectedPhoto, review.locked, notify, deletePhoto]);
 
+  const handleRotate = useCallback(
+    (action: "rotate_left" | "rotate_right") => {
+      if (!selectedPhoto) return;
+      vp.resetView();
+      runReviewAction({ action, key: selectedPhoto.key });
+    },
+    [selectedPhoto, vp, runReviewAction]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -234,6 +244,12 @@ export function App() {
       } else if (e.key === "0") {
         e.preventDefault();
         vp.resetView();
+      } else if (e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        handleRotate("rotate_left");
+      } else if (e.key === "]" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        handleRotate("rotate_right");
       } else if (e.key === "?") {
         e.preventDefault();
         setHelpOpen((o) => !o);
@@ -282,6 +298,7 @@ export function App() {
     helpOpen,
     setSelectedKey,
     handleDeleteCurrent,
+    handleRotate,
     runReviewAction,
     toggleCompare,
     rescan,
@@ -328,6 +345,9 @@ export function App() {
           photo={selectedPhoto}
           details={details}
           comparePhoto={comparePhoto}
+          rotation={selectedPhoto ? review.rotations?.[selectedPhoto.key] ?? 0 : 0}
+          compareRotation={comparePhoto ? review.rotations?.[comparePhoto.key] ?? 0 : 0}
+          mediaRev={mediaRev}
           settings={settings}
           safeInsets={safeInsets}
           showAf={vp.showAf}
@@ -528,6 +548,8 @@ export function App() {
           onTogglePick={() => selectedPhoto && runReviewAction({ action: "pick", key: selectedPhoto.key })}
           onToggleReject={() => selectedPhoto && runReviewAction({ action: "reject", key: selectedPhoto.key })}
           onToggleLock={() => selectedPhoto && runReviewAction({ action: "lock", key: selectedPhoto.key })}
+          onRotateLeft={() => handleRotate("rotate_left")}
+          onRotateRight={() => handleRotate("rotate_right")}
           onDeletePhoto={handleDeleteCurrent}
         />
       )}
@@ -541,6 +563,7 @@ export function App() {
         viewMode={vp.viewMode}
         showFilmstrip={vp.showFilmstrip}
         filterKey={`${collection}|${dateFilter}|${timeFilter}|${sortBy}|${sortOrder}|${burstEnabled}|${burstThresholdSeconds}|${bestPerGroupOnly}`}
+        mediaRev={mediaRev}
         burstRows={burstRows}
         onSelect={selectByKey}
         onDoubleClickPhoto={(key) => {

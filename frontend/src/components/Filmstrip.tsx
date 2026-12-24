@@ -14,6 +14,7 @@ export interface FilmstripProps {
   readonly viewMode: ViewMode;
   readonly showFilmstrip: boolean;
   readonly filterKey: string;
+  readonly mediaRev?: number;
   /** Burst rows (groups + single photos) when burst grouping is on; null when off. */
   readonly burstRows?: BurstRow[] | null;
   readonly onSelect: (key: string) => void;
@@ -30,6 +31,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   viewMode,
   showFilmstrip,
   filterKey,
+  mediaRev = 0,
   burstRows = null,
   onSelect,
   onDoubleClickPhoto,
@@ -72,6 +74,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
     const isPicked = favSet.has(photo.key);
     const isRej = rejSet.has(photo.key);
     const listNames = listNamesByPhoto.get(photo.key) ?? [];
+    const rot = review.rotations?.[photo.key] ?? 0;
     return (
       <button
         key={photo.key}
@@ -86,10 +89,10 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
         }`}
       >
         <img
-          src={thumbUrl(photo.key)}
+          src={thumbUrl(photo.key, rot, mediaRev)}
           alt={photo.name}
           loading="lazy"
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain bg-surface-container-lowest/90"
         />
         {isPicked && (
           <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-tertiary shadow" />
@@ -220,6 +223,8 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
         isRejected={rejSet.has(photo.key)}
         isLocked={lockSet.has(photo.key)}
         listNames={listNamesByPhoto.get(photo.key) ?? []}
+        rotation={review.rotations?.[photo.key] ?? 0}
+        mediaRev={mediaRev}
         onSelect={onSelect}
         onDoubleClick={onDoubleClickPhoto}
       />
