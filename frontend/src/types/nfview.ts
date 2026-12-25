@@ -34,6 +34,7 @@ export interface PhotoItem {
   recommended: boolean;
   timestamp: number;
   mtime: number;
+  hasCaptureTime?: boolean;
 }
 
 export interface StudioStateResponse {

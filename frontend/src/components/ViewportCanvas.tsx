@@ -30,6 +30,8 @@ export interface ViewportCanvasProps {
   readonly compareSplit: number;
   readonly hasPrev: boolean;
   readonly hasNext: boolean;
+  readonly emptyFilterLabel?: string | null;
+  readonly onResetFilters?: () => void;
   readonly onZoomChange: (zoom: number, pan?: { x: number; y: number }) => void;
   readonly onPanChange: (pan: { x: number; y: number }) => void;
   readonly onResetView: () => void;
@@ -59,6 +61,8 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   compareSplit,
   hasPrev,
   hasNext,
+  emptyFilterLabel = null,
+  onResetFilters,
   onZoomChange,
   onPanChange,
   onResetView,
@@ -678,9 +682,31 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       }`}
     >
       {!photo ? (
-        <div className="h-full w-full flex flex-col items-center justify-center text-on-surface-variant gap-2">
-          <span className="text-base font-medium text-on-surface">Open a photo folder to start</span>
-          <span className="text-xs text-outline">Use the folder button above or press Ctrl+O</span>
+        <div className="h-full w-full flex flex-col items-center justify-center text-on-surface-variant gap-3 px-6 text-center">
+          {emptyFilterLabel ? (
+            <>
+              <span className="text-base font-medium text-on-surface">
+                No photos in {emptyFilterLabel}
+              </span>
+              <span className="text-xs text-outline">
+                Switch collections or reset filters to return to your photos
+              </span>
+              {onResetFilters && (
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="mt-1 px-4 py-2 rounded-full bg-surface-container/80 liquid-glass text-xs text-on-surface font-medium hover:bg-surface-bright/60 transition-all active:scale-95"
+                >
+                  Show All Photos
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="text-base font-medium text-on-surface">Open a photo folder to start</span>
+              <span className="text-xs text-outline">Use the folder button above or press Ctrl+O</span>
+            </>
+          )}
         </div>
       ) : (
         <>

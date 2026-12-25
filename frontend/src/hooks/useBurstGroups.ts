@@ -35,6 +35,7 @@ export function clampBurstThresholdSeconds(value: number): number {
 
 /** True when the photo has a real EXIF capture time (see note above). */
 export function hasRealCaptureTime(photo: PhotoItem): boolean {
+  if (typeof photo.hasCaptureTime === "boolean") return photo.hasCaptureTime;
   return photo.timestamp > 0 && photo.timestamp !== photo.mtime;
 }
 

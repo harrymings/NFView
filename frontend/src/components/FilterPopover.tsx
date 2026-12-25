@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { RotateCcw, X } from "lucide-react";
+import { Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import { CUSTOM_DATE_OPTION, CUSTOM_TIME_OPTION } from "../hooks/usePhotoFilter";
 import { MAX_BURST_THRESHOLD_SECONDS, MIN_BURST_THRESHOLD_SECONDS } from "../hooks/useBurstGroups";
 import type { SortBy, SortOrder } from "../types/nfview";
@@ -13,6 +13,7 @@ export interface FilterPopoverProps {
   readonly busy: boolean;
   readonly collection: string;
   readonly collectionOptions: string[];
+  readonly collectionLabels?: Record<string, string>;
   readonly dateFilter: string;
   readonly dateOptions: string[];
   readonly timeFilter: string;
@@ -26,6 +27,7 @@ export interface FilterPopoverProps {
   readonly burstPhotoCount: number;
   readonly hasSelection: boolean;
   readonly customListNames: string[];
+  readonly photoListNames?: string[];
   readonly onKeepPercentChange: (pct: number) => void;
   readonly onCollectionChange: (val: string) => void;
   readonly onDateSelect: (val: string) => void;
@@ -39,7 +41,9 @@ export interface FilterPopoverProps {
   readonly onOpenCustomTime: () => void;
   readonly onResetFilters: () => void;
   readonly onCreateList: (name: string) => void;
-  readonly onAddToList: (name: string) => void;
+  readonly onTogglePhotoInList: (name: string, currentlyInList: boolean) => void;
+  readonly onRenameList: (oldName: string, newName: string) => void;
+  readonly onDeleteList: (name: string) => void;
   readonly onClose: () => void;
 }
 
@@ -52,6 +56,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
   busy,
   collection,
   collectionOptions,
+  collectionLabels,
   dateFilter,
   dateOptions,
   timeFilter,
@@ -65,6 +70,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
   burstPhotoCount,
   hasSelection,
   customListNames,
+  photoListNames = [],
   onKeepPercentChange,
   onCollectionChange,
   onDateSelect,
@@ -78,7 +84,9 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
   onOpenCustomTime,
   onResetFilters,
   onCreateList,
-  onAddToList,
+  onTogglePhotoInList,
+  onRenameList,
+  onDeleteList,
   onClose,
 }) => {
   const [newListName, setNewListName] = useState("");
@@ -136,7 +144,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
           >
             {collectionOptions.map((opt) => (
               <option key={opt} value={opt} className="bg-surface-container text-on-surface">
-                {opt}
+                {collectionLabels?.[opt] ?? opt}
               </option>
             ))}
           </select>
@@ -294,18 +302,56 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
         </form>
         {customListNames.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {customListNames.map((name) => (
-              <button
-                key={name}
-                type="button"
-                disabled={!hasSelection}
-                onClick={() => onAddToList(name)}
-                title="Add current photo to this list"
-                className="px-2.5 py-1 rounded-full bg-surface-bright/40 hover:bg-surface-bright/65 text-on-surface text-[11px] disabled:opacity-40"
-              >
-                + {name}
-              </button>
-            ))}
+            {customListNames.map((name) => {
+              const isMember = photoListNames.includes(name);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={!hasSelection}
+                  onClick={() => onTogglePhotoInList(name, isMember)}
+                  title={isMember ? `Remove current photo from ${name}` : `Add current photo to ${name}`}
+                  className={`px-2.5 py-1 rounded-full text-[11px] disabled:opacity-40 transition-colors ${
+                    isMember
+                      ? "bg-amber-300/20 text-amber-300 hover:bg-error/20 hover:text-error"
+                      : "bg-surface-bright/40 hover:bg-surface-bright/65 text-on-surface"
+                  }`}
+                >
+                  {isMember ? `★ ${name} ✓` : `+ ${name}`}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {collection.startsWith("List: ") && (
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                const currentName = collection.slice(6);
+                const next = window.prompt(`Rename list "${currentName}" to:`, currentName);
+                if (next && next.trim() && next.trim() !== currentName) {
+                  onRenameList(currentName, next.trim());
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-bright/35 hover:bg-surface-bright/60 text-[11px] text-on-surface-variant hover:text-on-surface"
+            >
+              <Pencil className="w-3 h-3" />
+              <span>Rename “{collection.slice(6)}”</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const currentName = collection.slice(6);
+                if (window.confirm(`Delete custom list "${currentName}"? Photos will not be deleted.`)) {
+                  onDeleteList(currentName);
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-bright/35 hover:bg-error/20 text-[11px] text-on-surface-variant hover:text-error"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Delete list</span>
+            </button>
           </div>
         )}
       </div>

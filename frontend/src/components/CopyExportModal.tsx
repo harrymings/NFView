@@ -9,6 +9,7 @@ export interface CopyExportModalProps {
   readonly recommendedCount: number;
   readonly favouritesCount: number;
   readonly listCounts: ReadonlyArray<{ name: string; count: number }>;
+  readonly activeCollection?: string;
   readonly mode: "sharpness" | "stacking";
   readonly onClose: () => void;
   readonly onCopied: (message: string) => void;
@@ -31,6 +32,7 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
   recommendedCount,
   favouritesCount,
   listCounts,
+  activeCollection,
   mode,
   onClose,
   onCopied,
@@ -65,10 +67,14 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
 
   const selected = options.find((o) => o.value === sourceValue) ?? options[0];
 
-  // Reset when the modal opens: start on the first non-empty source.
+  // Reset when the modal opens: prefer the active collection if non-empty, else the first non-empty source.
   useEffect(() => {
     if (!open) return;
-    const first = options.find((o) => o.count > 0) ?? options[0];
+    let preferredValue: SourceValue | null = null;
+    if (activeCollection === "Favourites") preferredValue = "favourites";
+    else if (activeCollection?.startsWith("List: ")) preferredValue = `list:${activeCollection.slice(6)}`;
+    const preferred = preferredValue ? options.find((o) => o.value === preferredValue && o.count > 0) : null;
+    const first = preferred ?? options.find((o) => o.count > 0) ?? options[0];
     setSourceValue(first.value);
     setNameEdited(false);
     setError("");

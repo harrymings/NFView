@@ -143,7 +143,9 @@ class StudioState:
         self.scan_token = 0
         self.dates_token = 0
 
-        self.sort_dates: dict[Path, tuple[float, float]] = {}
+        self.sort_dates: dict[Path, tuple[float, float, bool]] = {}
+        self.initial_mtimes: dict[Path, float] = {}
+        self._detected_editor: str = str(find_photoshop() or "")
         self.favourites: set[str] = set()
         self.rejected: set[str] = set()
         self.locked: set[str] = set()
@@ -278,10 +280,17 @@ class StudioState:
         def scan_worker() -> None:
             try:
                 paths = discover_images(source)
+                mtimes: dict[Path, float] = {}
+                for p in paths:
+                    try:
+                        mtimes[p] = p.stat().st_mtime
+                    except OSError:
+                        mtimes[p] = 0.0
                 with self.lock:
                     if token != self.scan_token or self.closed:
                         return
                     self.results = [ImageScore(p, float("-inf")) for p in paths]
+                    self.initial_mtimes = mtimes
                     self.scan_total = len(paths)
                     index_map = {p: idx for idx, p in enumerate(paths)}
                 threading.Thread(target=self._load_dates_worker, args=(dates_tok, paths), daemon=True).start()
@@ -293,10 +302,16 @@ class StudioState:
                             self.scan_total = total
                             self.status_message = f"Scanning {completed}/{total}"
 
+                scored_count = 0
+
                 def on_result(res: ImageScore) -> None:
+                    nonlocal scored_count
                     with self.lock:
                         if token == self.scan_token and res.path in index_map:
                             self.results[index_map[res.path]] = res
+                            scored_count += 1
+                            if scored_count == 1 or scored_count % 16 == 0:
+                                self.recompute_cutoff_locked()
 
                 results, cutoff = scan_folder(
                     source,
@@ -332,7 +347,7 @@ class StudioState:
         except (OSError, ValueError):
             saved = {}
         updated = dict(saved) if isinstance(saved, dict) else {}
-        batch: dict[Path, tuple[float, float]] = {}
+        batch: dict[Path, tuple[float, float, bool]] = {}
         for idx, path in enumerate(paths, 1):
             if self.closed or token != self.dates_token:
                 return
@@ -352,11 +367,16 @@ class StudioState:
                 and isinstance(cached.get("taken"), (int, float))
             ):
                 taken = float(cached["taken"])
+                if isinstance(cached.get("has_exif"), bool):
+                    has_exif = cached["has_exif"]
+                else:
+                    has_exif = abs(taken - modified) > 1e-6
             else:
                 parsed = read_capture_timestamp(path)
-                taken = float(parsed) if parsed is not None else modified
-                updated[key] = {"signature": sig, "taken": taken}
-            batch[path] = (taken, modified)
+                has_exif = parsed is not None
+                taken = float(parsed) if has_exif else modified
+                updated[key] = {"signature": sig, "taken": taken, "has_exif": has_exif}
+            batch[path] = (taken, modified, has_exif)
             if len(batch) >= 80 or idx == len(paths):
                 with self.lock:
                     if token == self.dates_token:
@@ -391,6 +411,7 @@ class StudioState:
             self.source = resolved
             self.initial_photo = None
             self.sort_dates.clear()
+            self.initial_mtimes.clear()
             self.thumb_mem.clear()
             self.preview_mem.clear()
         self._load_folder_config()
@@ -450,6 +471,8 @@ class StudioState:
                         except (TypeError, ValueError):
                             pass
                 self.settings["custom_guides"] = cleaned
+            if "editor_path" in patch:
+                self._detected_editor = str(find_photoshop() or "")
         self._save_settings()
         return self.get_overlay_settings()
 
@@ -495,7 +518,9 @@ class StudioState:
                     raise ValueError("Use a list name between 1 and 60 characters.")
                 if any(n.casefold() == list_name.casefold() for n in self.custom_lists):
                     raise ValueError("A list with that name already exists.")
-                self.custom_lists[list_name] = set()
+                if key and key in self.locked:
+                    raise PermissionError("Photo is locked. Unlock it before changing review choices.")
+                self.custom_lists[list_name] = {key} if key else set()
             elif action == "add_to_list":
                 if list_name not in self.custom_lists:
                     raise ValueError("Custom list not found.")
@@ -546,13 +571,11 @@ class StudioState:
                 key = self.photo_key(r.path)
                 dates = self.sort_dates.get(r.path)
                 if dates is not None:
-                    taken, mtime = dates
+                    taken, mtime, has_capture_time = dates
                 else:
-                    try:
-                        mtime = r.path.stat().st_mtime
-                    except OSError:
-                        mtime = 0.0
+                    mtime = self.initial_mtimes.get(r.path, 0.0)
                     taken = mtime
+                    has_capture_time = False
                 photos.append(
                     {
                         "key": key,
@@ -564,6 +587,7 @@ class StudioState:
                         "recommended": bool((not r.error) and cutoff_val is not None and r.score >= cutoff_val),
                         "timestamp": float(taken),
                         "mtime": float(mtime),
+                        "hasCaptureTime": bool(has_capture_time),
                     }
                 )
             initial_key = self.photo_key(self.initial_photo) if self.initial_photo else None
@@ -578,7 +602,7 @@ class StudioState:
                 "cutoff": cutoff_val,
                 "mode": self.mode,
                 "initialKey": initial_key,
-                "detectedEditor": str(find_photoshop() or ""),
+                "detectedEditor": self._detected_editor,
                 "settings": self.get_overlay_settings(),
                 "review": self.review_payload(),
                 "photos": photos,

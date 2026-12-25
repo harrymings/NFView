@@ -252,8 +252,19 @@ export function useStudioState() {
               .catch(() => {});
           }
         }
-        if (body.action === "add_to_list" && body.listName) {
+        if (body.action === "create_list" && body.listName) {
+          notify(
+            body.key ? `★ Created “${body.listName}” & added photo` : `Created list “${body.listName}”`,
+            "info"
+          );
+        } else if (body.action === "add_to_list" && body.listName) {
           notify(`★ Added to “${body.listName}”`, "info");
+        } else if (body.action === "remove_from_list" && body.listName) {
+          notify(`Removed from “${body.listName}”`, "info");
+        } else if (body.action === "rename_list" && body.newName) {
+          notify(`Renamed list to “${body.newName}”`, "info");
+        } else if (body.action === "delete_list" && body.listName) {
+          notify(`Deleted list “${body.listName}”`, "info");
         }
         return true;
       } catch (err) {

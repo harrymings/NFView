@@ -11,6 +11,7 @@ export interface InspectorPanelProps {
   readonly isPicked: boolean;
   readonly isRejected: boolean;
   readonly isLocked: boolean;
+  readonly photoListNames?: string[];
   readonly onTogglePin: () => void;
   readonly onCollapse: () => void;
   readonly onExpand: () => void;
@@ -19,6 +20,7 @@ export interface InspectorPanelProps {
   readonly onToggleLock: () => void;
   readonly onRotateLeft: () => void;
   readonly onRotateRight: () => void;
+  readonly onRemoveFromList?: (listName: string) => void;
   readonly onDeletePhoto: () => void;
 }
 
@@ -31,6 +33,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   isPicked,
   isRejected,
   isLocked,
+  photoListNames = [],
   onTogglePin,
   onCollapse,
   onExpand,
@@ -39,6 +42,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onToggleLock,
   onRotateLeft,
   onRotateRight,
+  onRemoveFromList,
   onDeletePhoto,
 }) => {
   const histogramSvg = useMemo(() => {
@@ -205,6 +209,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <span>Rotate Right</span>
         </button>
       </div>
+
+      {/* Custom List Membership Chips */}
+      {photo && photoListNames.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {photoListNames.map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => onRemoveFromList?.(name)}
+              title={`Remove from "${name}"`}
+              className="group inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-300/15 text-amber-300 hover:bg-error/20 hover:text-error text-[11px] font-medium transition-colors"
+            >
+              <Star className="w-2.5 h-2.5 fill-current shrink-0" />
+              <span className="max-w-[160px] truncate">{name}</span>
+              <X className="w-2.5 h-2.5 opacity-70 group-hover:opacity-100 shrink-0" />
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Smooth Flowing RGB Histogram */}
       <div className="rounded-xl bg-surface-container-lowest/55 p-3">

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FolderOpen,
   HelpCircle,
+  Plus,
   RefreshCw,
   Settings,
   Star,
@@ -26,7 +27,10 @@ export interface TopBarProps {
   readonly viewMode: ViewMode;
   readonly hasSelection: boolean;
   readonly customListNames: string[];
+  readonly listCounts?: Record<string, number>;
   readonly photoListNames: string[];
+  readonly listMenuOpen: boolean;
+  readonly onListMenuOpenChange: (open: boolean) => void;
   readonly filterOpen: boolean;
   readonly hasActiveFilters: boolean;
   readonly editorLabel: string;
@@ -42,7 +46,8 @@ export interface TopBarProps {
   readonly onOpenCustomize: () => void;
   readonly onOpenHelp: () => void;
   readonly onOpenCopyModal: () => void;
-  readonly onAddPhotoToList: (listName: string) => void;
+  readonly onTogglePhotoInList: (listName: string, currentlyInList: boolean) => void;
+  readonly onCreateListWithPhoto: (listName: string) => Promise<boolean> | boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -57,7 +62,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   viewMode,
   hasSelection,
   customListNames,
+  listCounts,
   photoListNames,
+  listMenuOpen,
+  onListMenuOpenChange,
   filterOpen,
   hasActiveFilters,
   editorLabel,
@@ -73,9 +81,54 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenCustomize,
   onOpenHelp,
   onOpenCopyModal,
-  onAddPhotoToList,
+  onTogglePhotoInList,
+  onCreateListWithPhoto,
 }) => {
-  const [listMenuOpen, setListMenuOpen] = useState(false);
+  const [newListName, setNewListName] = useState("");
+  const [creatingList, setCreatingList] = useState(false);
+  const listMenuRef = useRef<HTMLDivElement | null>(null);
+  const newListInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!listMenuOpen) return;
+    const focusTimer = window.setTimeout(() => {
+      newListInputRef.current?.focus();
+    }, 20);
+    const onPointerDown = (e: MouseEvent) => {
+      if (listMenuRef.current && !listMenuRef.current.contains(e.target as Node)) {
+        onListMenuOpenChange(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onListMenuOpenChange(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [listMenuOpen, onListMenuOpenChange]);
+
+  const handleCreateAndAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newListName.trim();
+    if (!trimmed || creatingList) return;
+    setCreatingList(true);
+    try {
+      const ok = await onCreateListWithPhoto(trimmed);
+      if (ok) {
+        setNewListName("");
+        onListMenuOpenChange(false);
+      }
+    } finally {
+      setCreatingList(false);
+    }
+  };
 
   return (
     <header className="fixed top-4 left-6 right-6 z-40 max-w-7xl mx-auto rounded-full bg-surface-container/70 liquid-glass px-5 py-2 flex items-center justify-between gap-3">
@@ -176,19 +229,18 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right: External Actions + Inspector Toggle + Primary Export Pill */}
       <div className="flex items-center gap-1.5 shrink-0">
-        <div
-          className="relative"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setListMenuOpen(false);
-          }}
-        >
+        <div ref={listMenuRef} className="relative">
           <button
             type="button"
-            onClick={() => setListMenuOpen((open) => !open)}
+            onClick={() => onListMenuOpenChange(!listMenuOpen)}
             disabled={!hasSelection}
             aria-label="Add photo to a collection"
             aria-expanded={listMenuOpen}
-            title={photoListNames.length ? `Photo is in: ${photoListNames.join(", ")}. Add to another list` : "Add photo to a list"}
+            title={
+              photoListNames.length
+                ? `In: ${photoListNames.join(", ")} · Click to add, remove, or create a list (M)`
+                : "Add photo to a list or create a new list (M)"
+            }
             className={`flex items-center justify-center w-9 h-9 rounded-full transition-all active:scale-95 disabled:opacity-35 ${
               photoListNames.length
                 ? "text-amber-300 bg-amber-300/10 hover:bg-amber-300/20"
@@ -201,33 +253,79 @@ export const TopBar: React.FC<TopBarProps> = ({
             <div
               role="menu"
               aria-label="Choose a collection"
-              className="absolute left-1/2 top-full z-50 mt-2 w-52 -translate-x-1/2 rounded-2xl border border-white/10 bg-surface-container/95 liquid-glass p-2 shadow-2xl"
+              className="absolute right-0 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 top-full z-50 mt-2 w-64 rounded-2xl border border-white/10 bg-surface-container/95 liquid-glass p-2.5 shadow-2xl space-y-2"
             >
-              <span className="block px-2 py-1.5 text-[10px] font-semibold tracking-wider text-on-surface-variant">
+              <span className="block px-1.5 pt-0.5 text-[10px] font-semibold tracking-wider text-on-surface-variant">
                 ADD PHOTO TO A LIST
               </span>
-              {customListNames.length ? customListNames.map((name) => {
-                const isMember = photoListNames.includes(name);
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    role="menuitem"
-                    disabled={isMember}
-                    onClick={() => {
-                      onAddPhotoToList(name);
-                      setListMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs text-on-surface hover:bg-surface-bright/50 disabled:opacity-60"
-                  >
-                    {isMember ? <Check className="w-3.5 h-3.5 text-tertiary" /> : <Star className="w-3.5 h-3.5 text-amber-300" />}
-                    <span className="flex-1 truncate">{name}</span>
-                    <span className="text-[10px] text-on-surface-variant">{isMember ? "Added" : "Add"}</span>
-                  </button>
-                );
-              }) : (
-                <p className="px-2.5 py-2 text-xs text-on-surface-variant">Create a list in Filter &amp; Sort first.</p>
+
+              {customListNames.length > 0 && (
+                <div className="max-h-48 overflow-y-auto glass-scroll space-y-0.5">
+                  {customListNames.map((name) => {
+                    const isMember = photoListNames.includes(name);
+                    const count = listCounts?.[name];
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => onTogglePhotoInList(name, isMember)}
+                        className={`group w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
+                          isMember
+                            ? "bg-amber-300/10 text-on-surface hover:bg-error/15"
+                            : "text-on-surface hover:bg-surface-bright/50"
+                        }`}
+                      >
+                        {isMember ? (
+                          <Check className="w-3.5 h-3.5 text-tertiary shrink-0" />
+                        ) : (
+                          <Star className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        )}
+                        <span className="flex-1 truncate">{name}</span>
+                        {typeof count === "number" && (
+                          <span className="text-[10px] font-mono tabular-nums text-on-surface-variant">
+                            {count}
+                          </span>
+                        )}
+                        {isMember ? (
+                          <span className="text-[10px] font-medium text-tertiary group-hover:text-error">
+                            <span className="group-hover:hidden">Added</span>
+                            <span className="hidden group-hover:inline">Remove</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-on-surface-variant">Add</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
+
+              <form
+                onSubmit={handleCreateAndAdd}
+                className={`flex items-center gap-1.5 ${
+                  customListNames.length > 0 ? "pt-2 border-t border-white/[0.08]" : ""
+                }`}
+              >
+                <input
+                  ref={newListInputRef}
+                  type="text"
+                  value={newListName}
+                  onChange={(e) => setNewListName(e.target.value)}
+                  placeholder="New list name…"
+                  aria-label="New list name"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-full bg-surface-container-lowest/80 border border-white/[0.10] text-on-surface text-xs placeholder:text-on-surface-variant/70 focus:outline-none focus:border-primary"
+                />
+                <button
+                  type="submit"
+                  disabled={!newListName.trim() || creatingList}
+                  title="Create list and add current photo"
+                  className="h-8 px-2.5 rounded-full bg-primary-container text-on-primary-fixed text-[11px] font-semibold flex items-center gap-1 shrink-0 hover:brightness-110 transition-all active:scale-95 disabled:opacity-40"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </form>
             </div>
           )}
         </div>

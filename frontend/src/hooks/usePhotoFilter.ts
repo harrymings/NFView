@@ -73,11 +73,26 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     return { dateOptions: dates, timeOptions: times };
   }, [photos, customDateRange, customTimeRange]);
 
-  const collectionOptions = useMemo(() => {
+  const { collectionOptions, collectionLabels } = useMemo(() => {
+    const present = new Set(photos.map((p) => p.key));
+    const countPresent = (keys: string[] | undefined) =>
+      (keys ?? []).reduce((n, k) => (present.has(k) ? n + 1 : n), 0);
+    const recCount = photos.reduce((n, p) => (p.recommended ? n + 1 : n), 0);
     const base = ["All photos", "Recommended", "Favourites", "Rejected", "Locked"];
     const lists = Object.keys(review?.lists ?? {}).sort((a, b) => a.localeCompare(b));
-    return [...base, ...lists.map((name) => `List: ${name}`)];
-  }, [review?.lists]);
+    const opts = [...base, ...lists.map((name) => `List: ${name}`)];
+    const labels: Record<string, string> = {
+      "All photos": `All photos (${photos.length})`,
+      Recommended: `Recommended (${recCount})`,
+      Favourites: `Favourites (${countPresent(review?.favourites)})`,
+      Rejected: `Rejected (${countPresent(review?.rejected)})`,
+      Locked: `Locked (${countPresent(review?.locked)})`,
+    };
+    for (const name of lists) {
+      labels[`List: ${name}`] = `List: ${name} (${countPresent(review?.lists?.[name])})`;
+    }
+    return { collectionOptions: opts, collectionLabels: labels };
+  }, [photos, review?.favourites, review?.rejected, review?.locked, review?.lists]);
 
   // Collection/date/time filtering only (no ordering). Burst grouping and
   // sorting are applied on top of this list below.
@@ -203,6 +218,7 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     collection,
     setCollection,
     collectionOptions,
+    collectionLabels,
     dateFilter,
     setDateFilter,
     dateOptions,

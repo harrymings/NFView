@@ -337,6 +337,38 @@ class WebServerTests(unittest.TestCase):
         d2 = json.loads(d2_raw.decode("utf-8"))
         self.assertEqual((d2["width"], d2["height"]), (240, 320))
 
+    def test_atomic_create_list_with_photo_lifecycle_and_capture_time_flag(self):
+        _, _, raw = self._get("/api/state")
+        payload = json.loads(raw.decode("utf-8"))
+        self.assertTrue(all(isinstance(p.get("hasCaptureTime"), bool) for p in payload["photos"]))
+        first_key = payload["photos"][0]["key"]
+
+        # Create list + add current photo in one atomic request
+        _, res = self._post("/api/review", {"action": "create_list", "listName": "Best Birds", "key": first_key})
+        self.assertEqual(res["review"]["lists"]["Best Birds"], [first_key])
+
+        # Create empty list without key still works
+        _, res_empty = self._post("/api/review", {"action": "create_list", "listName": "Empty List"})
+        self.assertEqual(res_empty["review"]["lists"]["Empty List"], [])
+
+        # Locked photo cannot be added via create_list + key
+        self._post("/api/review", {"action": "lock", "key": first_key})
+        with self.assertRaises(HTTPError) as locked_err:
+            self._post("/api/review", {"action": "create_list", "listName": "Blocked", "key": first_key})
+        self.assertEqual(locked_err.exception.code, 403)
+        self._post("/api/review", {"action": "lock", "key": first_key})
+
+        # Toggle remove, rename, and delete list round-trip
+        _, res_rem = self._post("/api/review", {"action": "remove_from_list", "listName": "Best Birds", "key": first_key})
+        self.assertEqual(res_rem["review"]["lists"]["Best Birds"], [])
+
+        _, res_ren = self._post("/api/review", {"action": "rename_list", "listName": "Best Birds", "newName": "Keepers"})
+        self.assertIn("Keepers", res_ren["review"]["lists"])
+        self.assertNotIn("Best Birds", res_ren["review"]["lists"])
+
+        _, res_del = self._post("/api/review", {"action": "delete_list", "listName": "Keepers"})
+        self.assertNotIn("Keepers", res_del["review"]["lists"])
+
 
 if __name__ == "__main__":
     unittest.main()

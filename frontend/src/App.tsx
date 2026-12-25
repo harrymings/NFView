@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CopyExportModal } from "./components/CopyExportModal";
 import { CustomizeModal } from "./components/CustomizeModal";
 import { CustomRangeModal } from "./components/CustomRangeModal";
@@ -55,6 +55,7 @@ export function App() {
     collection,
     setCollection,
     collectionOptions,
+    collectionLabels,
     dateFilter,
     setDateFilter,
     dateOptions,
@@ -82,15 +83,17 @@ export function App() {
   } = usePhotoFilter(photos, review);
 
   const vp = useViewportControls();
+  const [listMenuOpen, setListMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [rangeModalMode, setRangeModalMode] = useState<"date" | "time" | null>(null);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const lastValidKeyRef = useRef<string | null>(null);
 
   const selectedPhoto = useMemo(
-    () => filteredPhotos.find((p) => p.key === selectedKey) ?? photos.find((p) => p.key === selectedKey) ?? null,
-    [filteredPhotos, photos, selectedKey]
+    () => (filteredPhotos.length > 0 ? filteredPhotos.find((p) => p.key === selectedKey) ?? null : null),
+    [filteredPhotos, selectedKey]
   );
 
   const comparePhoto = useMemo(
@@ -115,9 +118,16 @@ export function App() {
 
   useEffect(() => {
     if (!studio) return;
-    if (selectedKey && !filteredPhotos.some((p) => p.key === selectedKey)) {
-      setSelectedKey(filteredPhotos[0]?.key ?? null);
+    if (filteredPhotos.length === 0) return;
+    if (selectedKey && filteredPhotos.some((p) => p.key === selectedKey)) {
+      lastValidKeyRef.current = selectedKey;
+      return;
     }
+    const restored =
+      lastValidKeyRef.current && filteredPhotos.some((p) => p.key === lastValidKeyRef.current)
+        ? lastValidKeyRef.current
+        : filteredPhotos[0].key;
+    setSelectedKey(restored);
   }, [filteredPhotos, selectedKey, setSelectedKey, studio]);
 
   useEffect(() => {
@@ -209,6 +219,46 @@ export function App() {
     [selectedPhoto, vp, runReviewAction]
   );
 
+  const handleTogglePhotoInList = useCallback(
+    (listName: string, currentlyInList: boolean) => {
+      if (!selectedPhoto) return;
+      runReviewAction({
+        action: currentlyInList ? "remove_from_list" : "add_to_list",
+        key: selectedPhoto.key,
+        listName,
+      });
+    },
+    [selectedPhoto, runReviewAction]
+  );
+
+  const handleCreateListWithPhoto = useCallback(
+    async (listName: string) => {
+      if (!selectedPhoto) return false;
+      return runReviewAction({ action: "create_list", listName, key: selectedPhoto.key });
+    },
+    [selectedPhoto, runReviewAction]
+  );
+
+  const handleRenameList = useCallback(
+    async (oldName: string, newName: string) => {
+      const ok = await runReviewAction({ action: "rename_list", listName: oldName, newName });
+      if (ok && collection === `List: ${oldName}`) {
+        setCollection(`List: ${newName}`);
+      }
+    },
+    [runReviewAction, collection, setCollection]
+  );
+
+  const handleDeleteList = useCallback(
+    async (listName: string) => {
+      const ok = await runReviewAction({ action: "delete_list", listName });
+      if (ok && collection === `List: ${listName}`) {
+        setCollection("All photos");
+      }
+    },
+    [runReviewAction, collection, setCollection]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -254,7 +304,8 @@ export function App() {
         e.preventDefault();
         setHelpOpen((o) => !o);
       } else if (e.key === "Escape") {
-        if (filterOpen) setFilterOpen(false);
+        if (listMenuOpen) setListMenuOpen(false);
+        else if (filterOpen) setFilterOpen(false);
         else if (customizeOpen) setCustomizeOpen(false);
         else if (rangeModalMode) setRangeModalMode(null);
         else if (copyModalOpen) setCopyModalOpen(false);
@@ -265,9 +316,17 @@ export function App() {
         handleDeleteCurrent();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const lower = e.key.toLowerCase();
-        if (lower === "p" && selectedPhoto) runReviewAction({ action: "pick", key: selectedPhoto.key });
-        else if (lower === "x" && selectedPhoto) runReviewAction({ action: "reject", key: selectedPhoto.key });
-        else if (lower === "l" && selectedPhoto) runReviewAction({ action: "lock", key: selectedPhoto.key });
+        if (lower === "p" && selectedPhoto) {
+          runReviewAction({ action: "pick", key: selectedPhoto.key });
+          if (e.shiftKey) stepSelection(1);
+        } else if (lower === "x" && selectedPhoto) {
+          runReviewAction({ action: "reject", key: selectedPhoto.key });
+          if (e.shiftKey) stepSelection(1);
+        } else if (lower === "l" && selectedPhoto) runReviewAction({ action: "lock", key: selectedPhoto.key });
+        else if (lower === "m" && selectedPhoto) {
+          e.preventDefault();
+          setListMenuOpen((o) => !o);
+        }
         else if (lower === "a") vp.setShowAf((v) => !v);
         else if (lower === "k") vp.setShowPeaking((v) => !v);
         else if (lower === "j") vp.setShowClipping((v) => !v);
@@ -291,6 +350,7 @@ export function App() {
     stepSelection,
     stepGroup,
     vp,
+    listMenuOpen,
     filterOpen,
     customizeOpen,
     rangeModalMode,
@@ -314,7 +374,9 @@ export function App() {
       .map((name) => ({ name, count: countPresent(review.lists[name]) }));
     const favourites = countPresent(review.favourites);
     const any = recommendedCount + favourites + lists.reduce((n, l) => n + l.count, 0);
-    return { favourites, lists, any };
+    const listCountMap: Record<string, number> = {};
+    for (const l of lists) listCountMap[l.name] = l.count;
+    return { favourites, lists, listCountMap, any };
   }, [photos, review.favourites, review.lists, recommendedCount]);
   const hasActiveFilters =
     collection !== "All photos" ||
@@ -360,6 +422,8 @@ export function App() {
           compareSplit={vp.compareSplit}
           hasPrev={currentIndex > 0}
           hasNext={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1}
+          emptyFilterLabel={photos.length > 0 && filteredPhotos.length === 0 ? collection : null}
+          onResetFilters={resetAllFilters}
           onZoomChange={(z, p) => {
             vp.setZoom(z);
             if (p) vp.setPan(p);
@@ -387,7 +451,10 @@ export function App() {
         viewMode={vp.viewMode}
         hasSelection={Boolean(selectedPhoto)}
         customListNames={Object.keys(review.lists).sort()}
+        listCounts={exportCounts.listCountMap}
         photoListNames={selectedPhotoLists}
+        listMenuOpen={listMenuOpen}
+        onListMenuOpenChange={setListMenuOpen}
         filterOpen={vp.viewMode === "loupe" ? vp.leftOpen : filterOpen}
         hasActiveFilters={hasActiveFilters}
         editorLabel={editorLabel}
@@ -409,7 +476,8 @@ export function App() {
         onOpenCustomize={() => setCustomizeOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenCopyModal={() => setCopyModalOpen(true)}
-        onAddPhotoToList={(name) => selectedPhoto && runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name })}
+        onTogglePhotoInList={handleTogglePhotoInList}
+        onCreateListWithPhoto={handleCreateListWithPhoto}
       />
 
       {vp.viewMode === "loupe" && (
@@ -424,6 +492,7 @@ export function App() {
           mode={studio?.mode ?? "sharpness"}
           collection={collection}
           collectionOptions={collectionOptions}
+          collectionLabels={collectionLabels}
           dateFilter={dateFilter}
           dateOptions={dateOptions}
           timeFilter={timeFilter}
@@ -438,6 +507,7 @@ export function App() {
           hasSelection={Boolean(selectedPhoto)}
           hasActiveFilters={hasActiveFilters}
           customListNames={Object.keys(review.lists).sort()}
+          photoListNames={selectedPhotoLists}
           showAf={vp.showAf}
           showPeaking={vp.showPeaking}
           showClipping={vp.showClipping}
@@ -463,12 +533,11 @@ export function App() {
           onOpenCustomTime={() => setRangeModalMode("time")}
           onResetFilters={resetAllFilters}
           onCreateList={async (name) => {
-            const ok = await runReviewAction({ action: "create_list", listName: name });
-            if (ok) setCollection(`List: ${name}`);
+            await runReviewAction({ action: "create_list", listName: name });
           }}
-          onAddToList={(name) => {
-            if (selectedPhoto) runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name });
-          }}
+          onTogglePhotoInList={handleTogglePhotoInList}
+          onRenameList={handleRenameList}
+          onDeleteList={handleDeleteList}
           onToggleAf={() => vp.setShowAf((v) => !v)}
           onTogglePeaking={() => vp.setShowPeaking((v) => !v)}
           onToggleClipping={() => vp.setShowClipping((v) => !v)}
@@ -490,6 +559,7 @@ export function App() {
         busy={studio?.busy ?? false}
         collection={collection}
         collectionOptions={collectionOptions}
+        collectionLabels={collectionLabels}
         dateFilter={dateFilter}
         dateOptions={dateOptions}
         timeFilter={timeFilter}
@@ -503,6 +573,7 @@ export function App() {
         burstPhotoCount={burstPhotoCount}
         hasSelection={Boolean(selectedPhoto)}
         customListNames={Object.keys(review.lists).sort()}
+        photoListNames={selectedPhotoLists}
         onKeepPercentChange={setKeepPercent}
         onCollectionChange={setCollection}
         onDateSelect={setDateFilter}
@@ -522,12 +593,11 @@ export function App() {
         }}
         onResetFilters={resetAllFilters}
         onCreateList={async (name) => {
-          const ok = await runReviewAction({ action: "create_list", listName: name });
-          if (ok) setCollection(`List: ${name}`);
+          await runReviewAction({ action: "create_list", listName: name });
         }}
-        onAddToList={(name) => {
-          if (selectedPhoto) runReviewAction({ action: "add_to_list", key: selectedPhoto.key, listName: name });
-        }}
+        onTogglePhotoInList={handleTogglePhotoInList}
+        onRenameList={handleRenameList}
+        onDeleteList={handleDeleteList}
         onClose={() => setFilterOpen(false)}
       />
 
@@ -542,6 +612,7 @@ export function App() {
           isPicked={Boolean(selectedPhoto && review.favourites.includes(selectedPhoto.key))}
           isRejected={Boolean(selectedPhoto && review.rejected.includes(selectedPhoto.key))}
           isLocked={Boolean(selectedPhoto && review.locked.includes(selectedPhoto.key))}
+          photoListNames={selectedPhotoLists}
           onTogglePin={vp.toggleRightPin}
           onCollapse={() => vp.setRightOpen(false)}
           onExpand={() => vp.setRightOpen(true)}
@@ -550,6 +621,7 @@ export function App() {
           onToggleLock={() => selectedPhoto && runReviewAction({ action: "lock", key: selectedPhoto.key })}
           onRotateLeft={() => handleRotate("rotate_left")}
           onRotateRight={() => handleRotate("rotate_right")}
+          onRemoveFromList={(name) => handleTogglePhotoInList(name, true)}
           onDeletePhoto={handleDeleteCurrent}
         />
       )}
@@ -618,6 +690,7 @@ export function App() {
         recommendedCount={recommendedCount}
         favouritesCount={exportCounts.favourites}
         listCounts={exportCounts.lists}
+        activeCollection={collection}
         mode={studio?.mode ?? "sharpness"}
         onClose={() => setCopyModalOpen(false)}
         onCopied={(msg) => notify(msg, "info")}

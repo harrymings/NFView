@@ -10,6 +10,8 @@ const SHORTCUTS: Array<[string, string]> = [
   ["← / → / ↑ / ↓", "Navigate photos"],
   ["Shift + ← / →", "Jump to previous / next burst group"],
   ["P / X / L", "Favourite / Reject / Lock review choices"],
+  ["Shift + P / X", "Favourite / Reject and advance to next photo"],
+  ["M", "Add current photo to a list or create a new list"],
   ["[ / ]", "Rotate photo 90° left / right"],
   ["A / K / J / T", "Autofocus points / Focus Peaking / Clipping / Grid & Guides"],
   ["I", "Show or hide right inspector card"],

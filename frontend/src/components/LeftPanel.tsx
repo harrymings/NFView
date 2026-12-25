@@ -7,6 +7,7 @@ import {
   Crosshair,
   Grid,
   Hand,
+  Pencil,
   Pin,
   PinOff,
   RotateCcw,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   SplitSquareHorizontal,
   SunMedium,
+  Trash2,
 } from "lucide-react";
 import { CUSTOM_DATE_OPTION, CUSTOM_TIME_OPTION } from "../hooks/usePhotoFilter";
 import { MAX_BURST_THRESHOLD_SECONDS, MIN_BURST_THRESHOLD_SECONDS } from "../hooks/useBurstGroups";
@@ -31,6 +33,7 @@ export interface LeftPanelProps {
   readonly mode: "sharpness" | "stacking";
   readonly collection: string;
   readonly collectionOptions: string[];
+  readonly collectionLabels?: Record<string, string>;
   readonly dateFilter: string;
   readonly dateOptions: string[];
   readonly timeFilter: string;
@@ -45,6 +48,7 @@ export interface LeftPanelProps {
   readonly hasSelection: boolean;
   readonly hasActiveFilters: boolean;
   readonly customListNames: string[];
+  readonly photoListNames?: string[];
   readonly showAf: boolean;
   readonly showPeaking: boolean;
   readonly showClipping: boolean;
@@ -70,7 +74,9 @@ export interface LeftPanelProps {
   readonly onOpenCustomTime: () => void;
   readonly onResetFilters: () => void;
   readonly onCreateList: (name: string) => void;
-  readonly onAddToList: (name: string) => void;
+  readonly onTogglePhotoInList: (name: string, currentlyInList: boolean) => void;
+  readonly onRenameList: (oldName: string, newName: string) => void;
+  readonly onDeleteList: (name: string) => void;
   readonly onToggleAf: () => void;
   readonly onTogglePeaking: () => void;
   readonly onToggleClipping: () => void;
@@ -93,6 +99,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   mode,
   collection,
   collectionOptions,
+  collectionLabels,
   dateFilter,
   dateOptions,
   timeFilter,
@@ -107,6 +114,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   hasSelection,
   hasActiveFilters,
   customListNames,
+  photoListNames = [],
   showAf,
   showPeaking,
   showClipping,
@@ -132,7 +140,9 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   onOpenCustomTime,
   onResetFilters,
   onCreateList,
-  onAddToList,
+  onTogglePhotoInList,
+  onRenameList,
+  onDeleteList,
   onToggleAf,
   onTogglePeaking,
   onToggleClipping,
@@ -258,11 +268,43 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
           >
             {collectionOptions.map((opt) => (
               <option key={opt} value={opt} className="bg-surface-container text-on-surface">
-                {opt}
+                {collectionLabels?.[opt] ?? opt}
               </option>
             ))}
           </select>
         </label>
+
+        {collection.startsWith("List: ") && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const currentName = collection.slice(6);
+                const next = window.prompt(`Rename list "${currentName}" to:`, currentName);
+                if (next && next.trim() && next.trim() !== currentName) {
+                  onRenameList(currentName, next.trim());
+                }
+              }}
+              className="flex-1 flex items-center justify-center gap-1 py-1 px-2 rounded-full bg-surface-bright/35 hover:bg-surface-bright/60 text-[11px] text-on-surface-variant hover:text-on-surface"
+            >
+              <Pencil className="w-3 h-3" />
+              <span>Rename list</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const currentName = collection.slice(6);
+                if (window.confirm(`Delete custom list "${currentName}"? Photos will not be deleted.`)) {
+                  onDeleteList(currentName);
+                }
+              }}
+              className="flex items-center justify-center gap-1 py-1 px-2.5 rounded-full bg-surface-bright/35 hover:bg-error/20 text-[11px] text-on-surface-variant hover:text-error"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
 
         <label className="block space-y-1">
           <span className="text-[11px] text-on-surface-variant">Sort</span>
@@ -354,20 +396,27 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
 
         {customListNames.length > 0 && (
           <div className="space-y-1">
-            <span className="block text-[10px] text-on-surface-variant">Add current photo to a list</span>
+            <span className="block text-[10px] text-on-surface-variant">Toggle current photo in a list</span>
             <div className="flex flex-wrap gap-1">
-              {customListNames.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  disabled={!hasSelection}
-                  onClick={() => onAddToList(name)}
-                  title={`Add current photo to ${name}`}
-                  className="px-2 py-0.5 rounded-full bg-surface-bright/45 hover:bg-primary-container/70 text-on-surface text-[11px] font-medium disabled:opacity-40"
-                >
-                  Add to {name}
-                </button>
-              ))}
+              {customListNames.map((name) => {
+                const isMember = photoListNames.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    disabled={!hasSelection}
+                    onClick={() => onTogglePhotoInList(name, isMember)}
+                    title={isMember ? `Remove current photo from ${name}` : `Add current photo to ${name}`}
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium disabled:opacity-40 transition-colors ${
+                      isMember
+                        ? "bg-amber-300/20 text-amber-300 hover:bg-error/20 hover:text-error"
+                        : "bg-surface-bright/45 hover:bg-primary-container/70 text-on-surface"
+                    }`}
+                  >
+                    {isMember ? `★ ${name} ✓` : `+ ${name}`}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
