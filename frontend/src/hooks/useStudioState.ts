@@ -126,9 +126,10 @@ export function useStudioState() {
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setLoadingDetails(true);
     studioApi
-      .getDetails(selectedKey)
+      .getDetails(selectedKey, controller.signal)
       .then((res) => {
         if (cancelled) return;
         detailsCacheRef.current.set(selectedKey, res);
@@ -139,13 +140,15 @@ export function useStudioState() {
         setDetails(res);
       })
       .catch((err) => {
-        if (!cancelled) notify(err instanceof Error ? err.message : "Could not load photo details.", "error");
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
+        notify(err instanceof Error ? err.message : "Could not load photo details.", "error");
       })
       .finally(() => {
         if (!cancelled) setLoadingDetails(false);
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [selectedKey, notify]);
 

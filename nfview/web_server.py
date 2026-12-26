@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -155,7 +154,7 @@ class StudioState:
 
         self.thumb_mem: OrderedDict[tuple[Path, int, int, int, int], bytes] = OrderedDict()
         self.preview_mem: OrderedDict[tuple[Path, int, int, int, int], tuple[bytes, dict[str, Any]]] = OrderedDict()
-        self.decode_pool = ThreadPoolExecutor(max_workers=2)
+        self._inflight_previews: dict[tuple[Path, int, int, int, int], threading.Event] = {}
         self.last_ping = time.monotonic()
         self.shutdown_requested_at: float | None = None
 
@@ -414,6 +413,7 @@ class StudioState:
             self.initial_mtimes.clear()
             self.thumb_mem.clear()
             self.preview_mem.clear()
+            self._inflight_previews.clear()
         self._load_folder_config()
         self._load_review_state()
         self._save_settings()
@@ -662,60 +662,88 @@ class StudioState:
         xmp_mtime_ns, extra_turns = self._orientation_cache_state(rel_key, path)
         cache_key = (path, st.st_size, st.st_mtime_ns, xmp_mtime_ns, extra_turns)
         etag = f'"{hashlib.sha1(repr(cache_key).encode("utf-8")).hexdigest()[:20]}"'
-        with self.lock:
-            hit = self.preview_mem.get(cache_key)
-            if hit is not None:
+        own_event: threading.Event | None = None
+        while True:
+            wait_event: threading.Event | None = None
+            with self.lock:
+                hit = self.preview_mem.get(cache_key)
+                if hit is not None:
+                    self.preview_mem.move_to_end(cache_key)
+                    return hit[0], hit[1], etag
+                existing = self._inflight_previews.get(cache_key)
+                if existing is not None:
+                    wait_event = existing
+                else:
+                    own_event = threading.Event()
+                    self._inflight_previews[cache_key] = own_event
+                    break
+            if wait_event is not None:
+                wait_event.wait(timeout=30.0)
+                with self.lock:
+                    hit = self.preview_mem.get(cache_key)
+                    if hit is not None:
+                        self.preview_mem.move_to_end(cache_key)
+                        return hit[0], hit[1], etag
+
+        try:
+            pixels, source_label = full_image_for(path, extra_turns=extra_turns)
+            image = Image.fromarray(pixels)
+            rgb = (
+                pixels
+                if (pixels.ndim == 3 and pixels.shape[2] == 3 and pixels.dtype == np.uint8)
+                else np.asarray(image.convert("RGB"))
+            )
+            jpeg_bytes = _encode_jpeg(image, quality=92)
+
+            meta = read_photo_metadata(path)
+            focus_boxes, focus_note = recorded_focus_boxes(path, image.size, meta=meta, extra_turns=extra_turns)
+            sample = rgb[::4, ::4]
+            hist = [np.bincount(sample[:, :, ch].ravel(), minlength=256).tolist() for ch in range(3)]
+
+            exp_time = meta.get("exposure_time")
+            shutter_str = (
+                f"1/{round(1 / exp_time)} s"
+                if isinstance(exp_time, (int, float)) and 0 < exp_time < 1
+                else (f"{exp_time:g} s" if isinstance(exp_time, (int, float)) else "")
+            )
+            dt_raw = str(meta.get("datetime", "") or "")
+            captured_str = (dt_raw[:10].replace(":", "-") + dt_raw[10:]) if len(dt_raw) >= 10 else dt_raw
+
+            details = {
+                "key": rel_key,
+                "etag": etag,
+                "width": int(image.size[0]),
+                "height": int(image.size[1]),
+                "source": source_label,
+                "fileSizeMb": round(st.st_size / (1024 * 1024), 1),
+                "metadataText": format_metadata_text(meta),
+                "metadata": {
+                    "captured": captured_str,
+                    "camera": str(meta.get("model", "") or ""),
+                    "lens": str(meta.get("lens", "") or ""),
+                    "focalLength": f"{meta['focal_length']:g} mm" if meta.get("focal_length") is not None else "",
+                    "focusMode": str(meta.get("focus_mode", "") or ""),
+                    "aperture": f"f/{meta['fnumber']:g}" if meta.get("fnumber") is not None else "",
+                    "shutter": shutter_str,
+                    "iso": str(meta["iso"]) if meta.get("iso") is not None else "",
+                },
+                "focusBoxes": [list(b) for b in focus_boxes],
+                "focusNote": focus_note,
+                "histogram": {"r": hist[0], "g": hist[1], "b": hist[2]},
+            }
+            entry = (jpeg_bytes, details)
+            with self.lock:
+                self.preview_mem[cache_key] = entry
                 self.preview_mem.move_to_end(cache_key)
-                return hit[0], hit[1], etag
-
-        pixels, source_label = full_image_for(path, extra_turns=extra_turns)
-        image = Image.fromarray(pixels)
-        rgb = pixels if (pixels.ndim == 3 and pixels.shape[2] == 3 and pixels.dtype == np.uint8) else np.asarray(image.convert("RGB"))
-        jpeg_bytes = _encode_jpeg(image, quality=92)
-
-        meta = read_photo_metadata(path)
-        focus_boxes, focus_note = recorded_focus_boxes(path, image.size, meta=meta, extra_turns=extra_turns)
-        sample = rgb[::4, ::4]
-        hist = [np.bincount(sample[:, :, ch].ravel(), minlength=256).tolist() for ch in range(3)]
-
-        exp_time = meta.get("exposure_time")
-        shutter_str = (
-            f"1/{round(1 / exp_time)} s"
-            if isinstance(exp_time, (int, float)) and 0 < exp_time < 1
-            else (f"{exp_time:g} s" if isinstance(exp_time, (int, float)) else "")
-        )
-        dt_raw = str(meta.get("datetime", "") or "")
-        captured_str = (dt_raw[:10].replace(":", "-") + dt_raw[10:]) if len(dt_raw) >= 10 else dt_raw
-
-        details = {
-            "key": rel_key,
-            "etag": etag,
-            "width": int(image.size[0]),
-            "height": int(image.size[1]),
-            "source": source_label,
-            "fileSizeMb": round(st.st_size / (1024 * 1024), 1),
-            "metadataText": format_metadata_text(meta),
-            "metadata": {
-                "captured": captured_str,
-                "camera": str(meta.get("model", "") or ""),
-                "lens": str(meta.get("lens", "") or ""),
-                "focalLength": f"{meta['focal_length']:g} mm" if meta.get("focal_length") is not None else "",
-                "focusMode": str(meta.get("focus_mode", "") or ""),
-                "aperture": f"f/{meta['fnumber']:g}" if meta.get("fnumber") is not None else "",
-                "shutter": shutter_str,
-                "iso": str(meta["iso"]) if meta.get("iso") is not None else "",
-            },
-            "focusBoxes": [list(b) for b in focus_boxes],
-            "focusNote": focus_note,
-            "histogram": {"r": hist[0], "g": hist[1], "b": hist[2]},
-        }
-        entry = (jpeg_bytes, details)
-        with self.lock:
-            self.preview_mem[cache_key] = entry
-            self.preview_mem.move_to_end(cache_key)
-            while len(self.preview_mem) > 10:
-                self.preview_mem.popitem(last=False)
-        return jpeg_bytes, details, etag
+                while len(self.preview_mem) > 10:
+                    self.preview_mem.popitem(last=False)
+            return jpeg_bytes, details, etag
+        finally:
+            if own_event is not None:
+                with self.lock:
+                    if self._inflight_previews.get(cache_key) is own_event:
+                        self._inflight_previews.pop(cache_key, None)
+                own_event.set()
 
     def get_preview_with_etag(self, rel_key: str) -> tuple[bytes, str]:
         data, _, etag = self._get_full_entry(rel_key)
@@ -812,7 +840,6 @@ class StudioState:
     def close(self) -> None:
         self.closed = True
         self.cancel_event.set()
-        self.decode_pool.shutdown(wait=False, cancel_futures=True)
 
 
 def create_server(

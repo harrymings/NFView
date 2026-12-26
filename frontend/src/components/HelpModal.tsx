@@ -28,8 +28,18 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4 overscroll-contain"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="NFView keyboard shortcuts"
+        className="w-full max-w-lg rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden overscroll-contain"
+      >
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-on-surface">NFView Keyboard Shortcuts</h3>
@@ -38,9 +48,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant flex items-center justify-center"
+            aria-label="Close keyboard shortcuts dialog"
+            className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

@@ -26,7 +26,8 @@ export const previewUrl = (key: string, rot = 0, rev = 0): string =>
 
 export const studioApi = {
   getState: () => requestJson<StudioStateResponse>("/api/state"),
-  getDetails: (key: string) => requestJson<PhotoDetails>(`/api/details?key=${encodeURIComponent(key)}`),
+  getDetails: (key: string, signal?: AbortSignal) =>
+    requestJson<PhotoDetails>(`/api/details?key=${encodeURIComponent(key)}`, signal ? { signal } : undefined),
   ping: () => requestJson<{ ok: boolean }>("/api/ping", { method: "POST", body: "{}" }),
   scan: (force = false) =>
     requestJson<StudioStateResponse>("/api/scan", { method: "POST", body: JSON.stringify({ force }) }),

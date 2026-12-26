@@ -85,8 +85,18 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-xl rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4 overscroll-contain"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Customize overlays, grids, and editor"
+        className="w-full max-w-xl rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden overscroll-contain"
+      >
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <h3 className="text-sm font-semibold text-on-surface">
             Customize Overlays, Grids &amp; Editor
@@ -94,9 +104,10 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant hover:text-on-surface flex items-center justify-center"
+            aria-label="Close customize dialog"
+            className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -115,7 +126,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
                   key={sw.label}
                   type="button"
                   onClick={() => setAfColor(sw.hex)}
-                  className={`h-7 px-3 rounded-full text-[11px] flex items-center gap-1.5 transition-all ${
+                  className={`h-7 px-3 rounded-full text-[11px] flex items-center gap-1.5 transition-colors ${
                     afColor.toLowerCase() === sw.hex
                       ? "bg-primary/20 text-primary ring-1 ring-primary/50"
                       : "bg-surface-bright/35 text-on-surface-variant hover:text-on-surface"
@@ -142,7 +153,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
                   key={sw.label}
                   type="button"
                   onClick={() => setPeakingColor(sw.hex)}
-                  className={`h-7 px-3 rounded-full text-[11px] flex items-center gap-1.5 transition-all ${
+                  className={`h-7 px-3 rounded-full text-[11px] flex items-center gap-1.5 transition-colors ${
                     peakingColor.toLowerCase() === sw.hex
                       ? "bg-primary/20 text-primary ring-1 ring-primary/50"
                       : "bg-surface-bright/35 text-on-surface-variant hover:text-on-surface"

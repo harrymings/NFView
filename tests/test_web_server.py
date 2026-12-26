@@ -369,6 +369,45 @@ class WebServerTests(unittest.TestCase):
         _, res_del = self._post("/api/review", {"action": "delete_list", "listName": "Keepers"})
         self.assertNotIn("Keepers", res_del["review"]["lists"])
 
+    def test_concurrent_preview_and_details_singleflight_decodes_once(self):
+        import time
+        from nfview.imaging import full_image_for as real_full_image_for
+
+        _, _, raw = self._get("/api/state")
+        key = json.loads(raw.decode("utf-8"))["photos"][0]["key"]
+        with self.state.lock:
+            self.state.preview_mem.clear()
+            self.state._inflight_previews.clear()
+
+        def slow_full(path, extra_turns=0):
+            time.sleep(0.08)
+            return real_full_image_for(path, extra_turns=extra_turns)
+
+        results: dict[str, tuple[int, str, bytes]] = {}
+        errors: list[BaseException] = []
+
+        def fetch(name: str, url_path: str):
+            try:
+                results[name] = self._get(url_path)
+            except BaseException as exc:
+                errors.append(exc)
+
+        with patch("nfview.web_server.full_image_for", side_effect=slow_full) as mock_full:
+            t1 = threading.Thread(target=fetch, args=("preview", f"/api/preview?key={key}"))
+            t2 = threading.Thread(target=fetch, args=("details", f"/api/details?key={key}"))
+            t1.start()
+            t2.start()
+            t1.join(timeout=10)
+            t2.join(timeout=10)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(results["preview"][0], 200)
+        self.assertEqual(results["details"][0], 200)
+        self.assertGreater(len(results["preview"][2]), 500)
+        details = json.loads(results["details"][2].decode("utf-8"))
+        self.assertEqual((details["width"], details["height"]), (320, 240))
+        self.assertEqual(mock_full.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

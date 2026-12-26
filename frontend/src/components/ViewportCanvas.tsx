@@ -20,6 +20,7 @@ export interface ViewportCanvasProps {
   readonly mediaRev?: number;
   readonly settings: OverlaySettings;
   readonly safeInsets: SafeInsets;
+  readonly navInsets?: { readonly left: number; readonly right: number };
   readonly showAf: boolean;
   readonly showPeaking: boolean;
   readonly showClipping: boolean;
@@ -51,6 +52,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   mediaRev = 0,
   settings,
   safeInsets,
+  navInsets,
   showAf,
   showPeaking,
   showClipping,
@@ -665,6 +667,9 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     return out;
   }, [showGrid, rect, settings.grid_cols, settings.grid_rows, settings.grid_color, settings.custom_guides]);
 
+  const navLeft = navInsets?.left ?? safeInsets.left;
+  const navRight = navInsets?.right ?? safeInsets.right;
+
   return (
     <main
       ref={stageRef}
@@ -695,7 +700,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
                 <button
                   type="button"
                   onClick={onResetFilters}
-                  className="mt-1 px-4 py-2 rounded-full bg-surface-container/80 liquid-glass text-xs text-on-surface font-medium hover:bg-surface-bright/60 transition-all active:scale-95"
+                  className="mt-1 px-4 py-2 rounded-full bg-surface-container/80 liquid-glass text-xs text-on-surface font-medium hover:bg-surface-bright/60 transition-[transform,background-color] active:scale-95"
                 >
                   Show All Photos
                 </button>
@@ -710,6 +715,22 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
         </div>
       ) : (
         <>
+          {!imgLoaded && (
+            <img
+              src={thumbUrl(photo.key, rotation, mediaRev)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{
+                left: `${rect.left}px`,
+                top: `${rect.top}px`,
+                width: `${rect.drawW}px`,
+                height: `${rect.drawH}px`,
+              }}
+              className="absolute max-w-none max-h-none object-contain select-none pointer-events-none opacity-90"
+            />
+          )}
+
           <img
             key={photoMediaKey}
             ref={loadedImgRef}
@@ -840,15 +861,16 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               </div>
               <div className="fixed right-6 bottom-6 z-30 w-40 rounded-2xl bg-surface-container/75 liquid-glass p-2">
                 <div className="flex items-center justify-between px-1 pb-1.5">
-                  <span className="text-[10px] font-mono text-on-surface-variant truncate">
+                  <span className="text-[11px] font-mono text-on-surface-variant truncate">
                     A · {comparePhoto.name}
                   </span>
                   <button
                     type="button"
                     onClick={onCloseCompare}
-                    className="text-on-surface-variant hover:text-on-surface"
+                    aria-label="Close comparison"
+                    className="text-on-surface-variant hover:text-on-surface transition-colors"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
                 <img
@@ -863,9 +885,9 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
           )}
 
           {!imgLoaded && (
-            <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-20">
-              <div className="px-4 py-2 rounded-full bg-surface-container/80 liquid-glass text-xs text-on-surface-variant">
-                Decoding full preview…
+            <div className="fixed top-20 left-1/2 -translate-x-1/2 pointer-events-none z-20">
+              <div className="px-3 py-1 rounded-full bg-surface-container/80 liquid-glass text-[11px] text-on-surface-variant">
+                Loading full preview…
               </div>
             </div>
           )}
@@ -890,7 +912,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
             >
               {marqueeBox.valid && (
                 <span
-                  className={`absolute -top-6 left-0 px-1.5 py-0.5 rounded bg-surface-container/85 liquid-glass text-[10px] font-mono tabular-nums whitespace-nowrap ${
+                  className={`absolute -top-6 left-0 px-1.5 py-0.5 rounded bg-surface-container/85 liquid-glass text-[11px] font-mono tabular-nums whitespace-nowrap ${
                     marqueeBox.direction === "out" ? "text-amber-300" : "text-primary"
                   }`}
                 >
@@ -926,12 +948,12 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               e.stopPropagation();
               if (hasPrev) onPrev();
             }}
-            style={{ left: `${safeInsets.left + 14}px`, top: `${rect.centerY}px` }}
+            style={{ left: `${navLeft + 14}px`, top: `${rect.centerY}px` }}
             title="Previous photo (←)"
             aria-label="Previous photo"
-            className="fixed -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-surface-container/60 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/55 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center transition-all active:scale-95"
+            className="fixed -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-surface-container/60 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/55 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center transition-[transform,background-color,color,opacity] active:scale-95"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
 
           <button
@@ -944,12 +966,12 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               e.stopPropagation();
               if (hasNext) onNext();
             }}
-            style={{ right: `${safeInsets.right + 14}px`, top: `${rect.centerY}px` }}
+            style={{ right: `${navRight + 14}px`, top: `${rect.centerY}px` }}
             title="Next photo (→)"
             aria-label="Next photo"
-            className="fixed -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-surface-container/60 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/55 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center transition-all active:scale-95"
+            className="fixed -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-surface-container/60 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/55 disabled:opacity-20 disabled:pointer-events-none flex items-center justify-center transition-[transform,background-color,color,opacity] active:scale-95"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-5 h-5" aria-hidden="true" />
           </button>
 
           {/* Interactive Zoom POI Navigator Minimap */}
@@ -962,7 +984,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
               onWheel={(e) => e.stopPropagation()}
               className="fixed right-6 bottom-5 z-30 rounded-2xl bg-surface-container/80 liquid-glass p-2 flex flex-col gap-1.5 select-none"
             >
-              <div className="flex items-center justify-between px-0.5 text-[10px] font-medium">
+              <div className="flex items-center justify-between px-0.5 text-[11px] font-medium">
                 <span className="text-on-surface-variant uppercase tracking-wider">Navigator</span>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono tabular-nums text-primary font-semibold">

@@ -12,6 +12,7 @@ export interface InspectorPanelProps {
   readonly isRejected: boolean;
   readonly isLocked: boolean;
   readonly photoListNames?: string[];
+  readonly bottomClearance?: number;
   readonly onTogglePin: () => void;
   readonly onCollapse: () => void;
   readonly onExpand: () => void;
@@ -34,6 +35,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   isRejected,
   isLocked,
   photoListNames = [],
+  bottomClearance = 136,
   onTogglePin,
   onCollapse,
   onExpand,
@@ -97,15 +99,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         onClick={onExpand}
         title="Open Inspector panel (I)"
         aria-label="Open Inspector panel"
-        className="fixed right-2 top-1/2 -translate-y-1/2 z-30 py-3.5 px-1.5 rounded-full bg-surface-container/65 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/50 transition-all active:scale-95"
+        className="fixed right-4 top-20 z-30 px-2.5 py-1.5 rounded-full bg-surface-container/65 liquid-glass text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/50 flex items-center gap-1 text-[11px] font-medium transition-[transform,background-color,color] active:scale-95"
       >
-        <ChevronLeft className="w-4 h-4" />
+        <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>Inspector</span>
       </button>
     );
   }
 
   return (
-    <aside className="fixed right-6 top-20 z-30 w-[292px] max-h-[calc(100vh-11.5rem)] overflow-y-auto glass-scroll rounded-2xl bg-surface-container/65 liquid-glass p-4 flex flex-col gap-3.5">
+    <aside
+      style={{ maxHeight: `calc(100vh - ${bottomClearance}px)` }}
+      className="fixed right-6 top-20 z-30 w-[292px] overflow-y-auto glass-scroll overscroll-contain rounded-2xl bg-surface-container/65 liquid-glass p-4 flex flex-col gap-3.5"
+    >
       {/* Header with Pin & Collapse */}
       <div className="flex items-center justify-between -mt-0.5 pb-1 border-b border-white/[0.08] gap-2">
         <span
@@ -118,22 +124,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <button
             type="button"
             onClick={onTogglePin}
+            aria-label={pinned ? "Unpin inspector panel" : "Pin inspector panel"}
             title={pinned ? "Unpin inspector (floats & auto-hides on stage click)" : "Pin inspector beside photo (non-blocking)"}
-            className={`w-6 h-6 rounded-full flex items-center justify-center transition-all ${
+            className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
               pinned
                 ? "bg-primary/20 text-primary"
                 : "text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/45"
             }`}
           >
-            {pinned ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
+            {pinned ? <Pin className="w-3.5 h-3.5" aria-hidden="true" /> : <PinOff className="w-3.5 h-3.5" aria-hidden="true" />}
           </button>
           <button
             type="button"
             onClick={onCollapse}
+            aria-label="Collapse inspector panel"
             title="Collapse inspector (I)"
-            className="w-6 h-6 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/45 flex items-center justify-center transition-all"
+            className="w-6 h-6 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-bright/45 flex items-center justify-center transition-colors"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -145,13 +153,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onClick={onTogglePick}
           disabled={!photo}
           title="Add to or remove from favourites (P)"
-          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-40 ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-[transform,background-color,color,opacity] duration-200 active:scale-95 disabled:opacity-40 ${
             isPicked
               ? "bg-amber-300/15 text-amber-300"
               : "bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface"
           }`}
         >
-          <Star className={`w-3.5 h-3.5 ${isPicked ? "fill-current" : ""}`} />
+          <Star className={`w-3.5 h-3.5 ${isPicked ? "fill-current" : ""}`} aria-hidden="true" />
           <span>{isPicked ? "Favourited" : "Favourite"}</span>
         </button>
 
@@ -160,13 +168,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onClick={onToggleReject}
           disabled={!photo}
           title="Reject photo (X)"
-          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-40 ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-[transform,background-color,color,opacity] duration-200 active:scale-95 disabled:opacity-40 ${
             isRejected
               ? "bg-error/20 text-error"
               : "bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface"
           }`}
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{isRejected ? "Rejected" : "Reject"}</span>
         </button>
 
@@ -175,13 +183,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onClick={onToggleLock}
           disabled={!photo}
           title="Lock review choices (L)"
-          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-all duration-200 active:scale-95 disabled:opacity-40 ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-medium transition-[transform,background-color,color,opacity] duration-200 active:scale-95 disabled:opacity-40 ${
             isLocked
               ? "bg-primary/20 text-primary"
               : "bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface"
           }`}
         >
-          {isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+          {isLocked ? <Lock className="w-3.5 h-3.5" aria-hidden="true" /> : <Unlock className="w-3.5 h-3.5" aria-hidden="true" />}
           <span>{isLocked ? "Locked" : "Lock"}</span>
         </button>
       </div>
@@ -193,9 +201,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onClick={onRotateLeft}
           disabled={!photo}
           title="Rotate 90° counter-clockwise ([)"
-          className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full text-xs font-medium bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface transition-all duration-200 active:scale-95 disabled:opacity-40"
+          className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full text-xs font-medium bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface transition-[transform,background-color,color,opacity] duration-200 active:scale-95 disabled:opacity-40"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Rotate Left</span>
         </button>
         <button
@@ -203,9 +211,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onClick={onRotateRight}
           disabled={!photo}
           title="Rotate 90° clockwise (])"
-          className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full text-xs font-medium bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface transition-all duration-200 active:scale-95 disabled:opacity-40"
+          className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-full text-xs font-medium bg-surface-bright/35 hover:bg-surface-bright/60 text-on-surface-variant hover:text-on-surface transition-[transform,background-color,color,opacity] duration-200 active:scale-95 disabled:opacity-40"
         >
-          <RotateCw className="w-3.5 h-3.5" />
+          <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Rotate Right</span>
         </button>
       </div>

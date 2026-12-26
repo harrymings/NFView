@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { CopyExportModal } from "./components/CopyExportModal";
 import { CustomizeModal } from "./components/CustomizeModal";
 import { CustomRangeModal } from "./components/CustomRangeModal";
@@ -89,6 +90,12 @@ export function App() {
   const [rangeModalMode, setRangeModalMode] = useState<"date" | "time" | null>(null);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: "delete-photo"; key: string; name: string }
+    | { kind: "delete-list"; listName: string }
+    | null
+  >(null);
+  const skipDeleteConfirmRef = useRef(false);
   const lastValidKeyRef = useRef<string | null>(null);
 
   const selectedPhoto = useMemo(
@@ -132,8 +139,13 @@ export function App() {
 
   useEffect(() => {
     if (currentIndex < 0) return;
-    preloadNeighbor(filteredPhotos[currentIndex + 1]?.key ?? null);
-    preloadNeighbor(filteredPhotos[currentIndex - 1]?.key ?? null);
+    const nextKey = filteredPhotos[currentIndex + 1]?.key ?? null;
+    const prevKey = filteredPhotos[currentIndex - 1]?.key ?? null;
+    const timer = window.setTimeout(() => {
+      preloadNeighbor(nextKey);
+      preloadNeighbor(prevKey);
+    }, 120);
+    return () => window.clearTimeout(timer);
   }, [currentIndex, filteredPhotos, preloadNeighbor]);
 
   const selectByKey = useCallback(
@@ -205,9 +217,11 @@ export function App() {
       notify("Unlock this photo before moving it to the Recycle Bin.", "error");
       return;
     }
-    if (window.confirm(`Move "${selectedPhoto.name}" to the Windows Recycle Bin?`)) {
+    if (skipDeleteConfirmRef.current) {
       deletePhoto(selectedPhoto.key);
+      return;
     }
+    setConfirmAction({ kind: "delete-photo", key: selectedPhoto.key, name: selectedPhoto.name });
   }, [selectedPhoto, review.locked, notify, deletePhoto]);
 
   const handleRotate = useCallback(
@@ -259,8 +273,13 @@ export function App() {
     [runReviewAction, collection, setCollection]
   );
 
+  const handleRequestDeleteList = useCallback((listName: string) => {
+    setConfirmAction({ kind: "delete-list", listName });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (confirmAction) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) {
         if (e.key === "Escape") target.blur();
@@ -356,6 +375,7 @@ export function App() {
     rangeModalMode,
     copyModalOpen,
     helpOpen,
+    confirmAction,
     setSelectedKey,
     handleDeleteCurrent,
     handleRotate,
@@ -399,6 +419,16 @@ export function App() {
     [vp.leftOpen, vp.leftPinned, vp.rightOpen, vp.rightPinned, vp.showFilmstrip]
   );
 
+  const navInsets = useMemo(
+    () => ({
+      left: vp.leftOpen ? 296 : 16,
+      right: vp.rightOpen ? 324 : 16,
+    }),
+    [vp.leftOpen, vp.rightOpen]
+  );
+
+  const inspectorBottomClearance = vp.zoom > 1.05 || Boolean(comparePhoto) ? 228 : 136;
+
   return (
     <div className="fixed inset-0 w-screen h-screen bg-surface-container-lowest text-on-surface overflow-hidden">
       {/* 1. Non-Blocking Inset-Aware Photo Stage */}
@@ -412,6 +442,7 @@ export function App() {
           mediaRev={mediaRev}
           settings={settings}
           safeInsets={safeInsets}
+          navInsets={navInsets}
           showAf={vp.showAf}
           showPeaking={vp.showPeaking}
           showClipping={vp.showClipping}
@@ -455,6 +486,8 @@ export function App() {
         photoListNames={selectedPhotoLists}
         listMenuOpen={listMenuOpen}
         onListMenuOpenChange={setListMenuOpen}
+        inspectorOpen={vp.rightOpen}
+        onToggleInspector={vp.toggleRightOpen}
         filterOpen={vp.viewMode === "loupe" ? vp.leftOpen : filterOpen}
         hasActiveFilters={hasActiveFilters}
         editorLabel={editorLabel}
@@ -537,7 +570,7 @@ export function App() {
           }}
           onTogglePhotoInList={handleTogglePhotoInList}
           onRenameList={handleRenameList}
-          onDeleteList={handleDeleteList}
+          onRequestDeleteList={handleRequestDeleteList}
           onToggleAf={() => vp.setShowAf((v) => !v)}
           onTogglePeaking={() => vp.setShowPeaking((v) => !v)}
           onToggleClipping={() => vp.setShowClipping((v) => !v)}
@@ -597,7 +630,7 @@ export function App() {
         }}
         onTogglePhotoInList={handleTogglePhotoInList}
         onRenameList={handleRenameList}
-        onDeleteList={handleDeleteList}
+        onRequestDeleteList={handleRequestDeleteList}
         onClose={() => setFilterOpen(false)}
       />
 
@@ -613,6 +646,7 @@ export function App() {
           isRejected={Boolean(selectedPhoto && review.rejected.includes(selectedPhoto.key))}
           isLocked={Boolean(selectedPhoto && review.locked.includes(selectedPhoto.key))}
           photoListNames={selectedPhotoLists}
+          bottomClearance={inspectorBottomClearance}
           onTogglePin={vp.toggleRightPin}
           onCollapse={() => vp.setRightOpen(false)}
           onExpand={() => vp.setRightOpen(true)}
@@ -646,10 +680,12 @@ export function App() {
         onResetFilters={resetAllFilters}
       />
 
-      {/* Toast Notification */}
+      {/* Toast Notification (top-center so bottom-right stays clear for Zoom Navigator / Compare card) */}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 px-4 py-2 rounded-full liquid-glass text-xs font-medium transition-all ${
+          role="status"
+          aria-live="polite"
+          className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full liquid-glass text-xs font-medium transition-[opacity,transform] ${
             toast.kind === "error"
               ? "bg-error/20 text-error"
               : "bg-surface-container/85 text-on-surface"
@@ -660,6 +696,36 @@ export function App() {
       )}
 
       {/* Modals */}
+      <ConfirmModal
+        open={confirmAction !== null}
+        title={
+          confirmAction?.kind === "delete-list"
+            ? `Delete list “${confirmAction.listName}”?`
+            : confirmAction
+              ? `Move “${confirmAction.name}” to Recycle Bin?`
+              : ""
+        }
+        description={
+          confirmAction?.kind === "delete-list"
+            ? "Only the custom list grouping will be removed. Your original photos and edits stay untouched."
+            : "The file will be moved to the Windows Recycle Bin where you can restore it later."
+        }
+        confirmLabel={confirmAction?.kind === "delete-list" ? "Delete List" : "Move to Recycle Bin"}
+        suppressOptionLabel={confirmAction?.kind === "delete-photo" ? "Don’t ask again this session" : undefined}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={(suppressed) => {
+          const pending = confirmAction;
+          setConfirmAction(null);
+          if (!pending) return;
+          if (pending.kind === "delete-photo") {
+            if (suppressed) skipDeleteConfirmRef.current = true;
+            deletePhoto(pending.key);
+          } else {
+            handleDeleteList(pending.listName);
+          }
+        }}
+      />
+
       <CustomizeModal
         open={customizeOpen}
         settings={settings}

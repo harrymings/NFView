@@ -121,19 +121,28 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4 overscroll-contain"
+    >
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-label="Export originals"
         onSubmit={handleCopy}
-        className="w-full max-w-md rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden"
+        className="w-full max-w-md rounded-2xl bg-surface-container/85 liquid-glass overflow-hidden overscroll-contain"
       >
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
           <h3 className="text-sm font-semibold text-on-surface">Export Originals</h3>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant flex items-center justify-center"
+            aria-label="Close export dialog"
+            className="w-7 h-7 rounded-full bg-surface-bright/40 hover:bg-surface-bright/70 text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
