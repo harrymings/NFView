@@ -377,11 +377,17 @@ export function useStudioState() {
     [notify, selectedKey]
   );
 
+  const resolvedDetails = selectedKey
+    ? details?.key === selectedKey
+      ? details
+      : detailsCacheRef.current.get(selectedKey) ?? null
+    : null;
+
   return {
     studio,
     selectedKey,
     setSelectedKey,
-    details,
+    details: resolvedDetails,
     loadingDetails,
     openingEditor,
     mediaRev,

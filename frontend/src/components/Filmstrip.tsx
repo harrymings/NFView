@@ -8,6 +8,7 @@ import { PhotoCard } from "./PhotoCard";
 
 const RIBBON_ITEM_W = 68;
 const RIBBON_GAP = 8;
+const RIBBON_PAD_X = 8;
 const RIBBON_STRIDE = RIBBON_ITEM_W + RIBBON_GAP;
 const RIBBON_OVERSCAN = 12;
 const VIRTUALIZE_THRESHOLD = 80;
@@ -126,6 +127,8 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   const didHoldScrollRef = useRef(false);
   const prevFilterKeyRef = useRef(filterKey);
   const prevShowFilmstripRef = useRef(showFilmstrip);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [scrollState, setScrollState] = useState({ left: 0, width: 672 });
@@ -257,16 +260,19 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       const container = ribbonRef.current;
       if (!container) return;
       if (shouldVirtualize) {
-        const idx = photos.findIndex((p) => p.key === selectedKey);
+        const idx = photosRef.current.findIndex((p) => p.key === selectedKey);
         if (idx >= 0) {
-          const itemCenter = idx * RIBBON_STRIDE + RIBBON_ITEM_W / 2;
-          const targetLeft = Math.max(0, itemCenter - container.clientWidth / 2);
+          const itemCenter = RIBBON_PAD_X + idx * RIBBON_STRIDE + RIBBON_ITEM_W / 2;
+          const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+          const targetLeft = Math.max(0, Math.min(maxScroll, itemCenter - container.clientWidth / 2));
           container.scrollTo({
             left: targetLeft,
             behavior: filterOrVisibilityChanged ? "auto" : "smooth",
           });
-          setScrollState({ left: targetLeft, width: container.clientWidth || 672 });
-          updateScrollButtons();
+          if (filterOrVisibilityChanged) {
+            setScrollState({ left: targetLeft, width: container.clientWidth || 672 });
+            updateScrollButtons();
+          }
         }
         return;
       }
@@ -281,7 +287,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       }
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [selectedKey, viewMode, showFilmstrip, filterKey, shouldVirtualize, photos, updateScrollButtons]);
+  }, [selectedKey, viewMode, showFilmstrip, filterKey, shouldVirtualize, updateScrollButtons]);
 
   const renderRibbonThumb = (photo: PhotoItem, marginRight?: number) => (
     <RibbonThumb
@@ -459,7 +465,8 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       Math.ceil((scrollState.left + Math.max(672, scrollState.width)) / RIBBON_STRIDE) + RIBBON_OVERSCAN
     );
     const leftSpacerW = startIdx * RIBBON_STRIDE;
-    const rightSpacerW = Math.max(0, (photos.length - endIdx) * RIBBON_STRIDE - (endIdx < photos.length ? 0 : 0));
+    const rightSpacerW =
+      endIdx < photos.length ? Math.max(0, (photos.length - endIdx) * RIBBON_STRIDE - RIBBON_GAP) : 0;
     ribbonContent = (
       <>
         {leftSpacerW > 0 && <div style={{ width: leftSpacerW }} className="shrink-0" aria-hidden="true" />}

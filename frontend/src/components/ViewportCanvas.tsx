@@ -77,6 +77,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
+  const thumbImgRef = useRef<HTMLImageElement | null>(null);
   const minimapRef = useRef<HTMLDivElement | null>(null);
   const minimapDraggingRef = useRef(false);
   const anchorTimerRef = useRef<number | null>(null);
@@ -92,6 +93,7 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
 
   const [stageSize, setStageSize] = useState({ w: 1440, h: 900 });
   const [loadedInfo, setLoadedInfo] = useState<{ key: string; w: number; h: number } | null>(null);
+  const [thumbInfo, setThumbInfo] = useState<{ key: string; w: number; h: number } | null>(null);
   const [zoomAnchor, setZoomAnchor] = useState<{ x: number; y: number; id: number } | null>(null);
   const [marqueeBox, setMarqueeBox] = useState<{
     x0: number;
@@ -158,12 +160,15 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
   const imgLoaded = Boolean(
     photo && loadedInfo && loadedInfo.key === photoMediaKey && loadedInfo.w > 0 && loadedInfo.h > 0
   );
+  const thumbLoaded = Boolean(
+    photo && thumbInfo && thumbInfo.key === photoMediaKey && thumbInfo.w > 0 && thumbInfo.h > 0
+  );
   const matchingDetails = photo && details && details.key === photo.key ? details : null;
 
   useLayoutEffect(() => {
+    if (!photo) return;
     const img = loadedImgRef.current;
     if (
-      photo &&
       img &&
       img.complete &&
       img.naturalWidth > 0 &&
@@ -171,15 +176,33 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
       img.getAttribute("src") === previewUrl(photo.key, rotation, mediaRev)
     ) {
       setLoadedInfo({ key: photoMediaKey, w: img.naturalWidth, h: img.naturalHeight });
+      return;
+    }
+    const thumb = thumbImgRef.current;
+    if (
+      thumb &&
+      thumb.complete &&
+      thumb.naturalWidth > 0 &&
+      thumb.naturalHeight > 0 &&
+      thumb.getAttribute("src") === thumbUrl(photo.key, rotation, mediaRev)
+    ) {
+      setThumbInfo({ key: photoMediaKey, w: thumb.naturalWidth, h: thumb.naturalHeight });
     }
   }, [photo?.key, photoMediaKey, rotation, mediaRev]);
 
   const rect = useMemo(() => {
-    const iw = (imgLoaded && loadedInfo ? loadedInfo.w : 0) || matchingDetails?.width || 1600;
-    const ih = (imgLoaded && loadedInfo ? loadedInfo.h : 0) || matchingDetails?.height || 1066;
+    const fullW = (imgLoaded && loadedInfo ? loadedInfo.w : 0) || matchingDetails?.width || 0;
+    const fullH = (imgLoaded && loadedInfo ? loadedInfo.h : 0) || matchingDetails?.height || 0;
+    const hasFullDims = fullW > 0 && fullH > 0;
+    const hasThumbDims = !hasFullDims && thumbLoaded && thumbInfo !== null;
+    const iw = hasFullDims ? fullW : hasThumbDims ? thumbInfo.w : 1600;
+    const ih = hasFullDims ? fullH : hasThumbDims ? thumbInfo.h : 1066;
     const availW = Math.max(120, stageSize.w - safeInsets.left - safeInsets.right);
     const availH = Math.max(120, stageSize.h - safeInsets.top - safeInsets.bottom);
-    const fitScale = Math.min(availW / iw, availH / ih, 1.0);
+    const thumbWasDownscaled = hasThumbDims && Math.max(iw, ih) >= 359;
+    const fitScale = thumbWasDownscaled
+      ? Math.min(availW / iw, availH / ih)
+      : Math.min(availW / iw, availH / ih, 1.0);
     const fitW = iw * fitScale;
     const minCenterX = safeInsets.left + fitW / 2;
     const maxCenterX = stageSize.w - safeInsets.right - fitW / 2;
@@ -194,7 +217,18 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
     const left = centerX + pan.x - drawW / 2;
     const top = centerY + pan.y - drawH / 2;
     return { left, top, drawW, drawH, fitScale, scale, centerX, centerY, iw, ih };
-  }, [stageSize, safeInsets, imgLoaded, loadedInfo, matchingDetails?.width, matchingDetails?.height, zoom, pan]);
+  }, [
+    stageSize,
+    safeInsets,
+    imgLoaded,
+    loadedInfo,
+    thumbLoaded,
+    thumbInfo,
+    matchingDetails?.width,
+    matchingDetails?.height,
+    zoom,
+    pan,
+  ]);
 
   const visRect = useMemo(() => {
     const visLeft = Math.max(0, Math.floor(rect.left));
@@ -717,17 +751,25 @@ export const ViewportCanvas: React.FC<ViewportCanvasProps> = ({
         <>
           {!imgLoaded && (
             <img
+              key={`thumb:${photoMediaKey}`}
+              ref={thumbImgRef}
               src={thumbUrl(photo.key, rotation, mediaRev)}
               alt=""
               aria-hidden="true"
               draggable={false}
+              onLoad={(e) => {
+                const t = e.currentTarget;
+                setThumbInfo({ key: photoMediaKey, w: t.naturalWidth, h: t.naturalHeight });
+              }}
               style={{
                 left: `${rect.left}px`,
                 top: `${rect.top}px`,
                 width: `${rect.drawW}px`,
                 height: `${rect.drawH}px`,
               }}
-              className="absolute max-w-none max-h-none object-contain select-none pointer-events-none opacity-90"
+              className={`absolute max-w-none max-h-none object-contain select-none pointer-events-none ${
+                thumbLoaded ? "opacity-95" : "opacity-0"
+              }`}
             />
           )}
 
