@@ -89,10 +89,13 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
       Locked: `Locked (${countPresent(review?.locked)})`,
     };
     for (const name of lists) {
-      labels[`List: ${name}`] = `List: ${name} (${countPresent(review?.lists?.[name])})`;
+      const inFolder = countPresent(review?.lists?.[name]);
+      const total = review?.listTotals?.[name] ?? inFolder;
+      labels[`List: ${name}`] =
+        total !== inFolder ? `List: ${name} (${inFolder} here · ${total} total)` : `List: ${name} (${inFolder})`;
     }
     return { collectionOptions: opts, collectionLabels: labels };
-  }, [photos, review?.favourites, review?.rejected, review?.locked, review?.lists]);
+  }, [photos, review?.favourites, review?.rejected, review?.locked, review?.lists, review?.listTotals]);
 
   // Collection/date/time filtering only (no ordering). Burst grouping and
   // sorting are applied on top of this list below.

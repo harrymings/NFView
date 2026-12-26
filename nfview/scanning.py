@@ -8,9 +8,17 @@ from pathlib import Path
 from typing import Callable
 
 
-from nfview.resources import CACHE_FILENAME, CACHE_VERSION, OUTPUT_MARKER, SUPPORTED_EXTENSIONS
+from nfview.resources import CACHE_VERSION, OUTPUT_MARKER, SUPPORTED_EXTENSIONS
 from nfview.models import ImageScore, ScanCancelled
 from nfview.imaging import _disk_circle, preview_for, sharpness_score, stacking_score
+from nfview.storage import (
+    folder_scores_path,
+    load_registered_export_norms,
+    migrate_legacy_folder_files,
+    norm_key,
+    read_json_dict,
+    write_json_atomic,
+)
 
 def folder_signature(source, reference=None, paths=None):
     """File identity checks for UI session reuse; scoring cache remains version 3."""
@@ -29,18 +37,23 @@ def folder_signature(source, reference=None, paths=None):
 def discover_images(source: Path) -> list[Path]:
     """Supported photos below ``source``.
 
-    Hidden folders (``.name``) and NFView copy destinations (folders holding
-    the output marker) are skipped so copied picks are never rescanned.
+    Hidden folders (``.name``) and NFView copy destinations (registered in
+    exports.json or holding a legacy output marker) are skipped so copied picks
+    are never rescanned.
     """
+    export_norms = load_registered_export_norms()
     found: list[Path] = []
     for directory, folders, files in os.walk(source):
+        dir_path = Path(directory)
         folders[:] = [
             name for name in folders
-            if not name.startswith(".") and not (Path(directory) / name / OUTPUT_MARKER).exists()
+            if not name.startswith(".")
+            and not (dir_path / name / OUTPUT_MARKER).exists()
+            and norm_key(dir_path / name) not in export_norms
         ]
         for name in files:
             if Path(name).suffix.lower() in SUPPORTED_EXTENSIONS:
-                found.append(Path(directory) / name)
+                found.append(dir_path / name)
     return sorted(found)
 
 def _default_reference_path(paths: list[Path], cancel: threading.Event | None = None) -> Path:
@@ -55,25 +68,15 @@ def _default_reference_path(paths: list[Path], cancel: threading.Event | None = 
     return paths[0]
 
 def load_score_cache(source: Path) -> dict[str, dict[str, object]]:
-    cache_path = source / CACHE_FILENAME
-    try:
-        with cache_path.open(encoding="utf-8") as cache_file:
-            cache = json.load(cache_file)
-        if cache.get("version") != CACHE_VERSION:
-            return {}
-        return cache.get("files", {})
-    except (OSError, json.JSONDecodeError, AttributeError):
+    migrate_legacy_folder_files(source)
+    cache = read_json_dict(folder_scores_path(source))
+    if cache.get("version") != CACHE_VERSION:
         return {}
+    files = cache.get("files", {})
+    return files if isinstance(files, dict) else {}
 
 def save_score_cache(source: Path, entries: dict[str, dict[str, object]]) -> None:
-    cache_path = source / CACHE_FILENAME
-    temporary_path = cache_path.with_suffix(".tmp")
-    try:
-        with temporary_path.open("w", encoding="utf-8") as cache_file:
-            json.dump({"version": CACHE_VERSION, "files": entries}, cache_file, indent=2)
-        temporary_path.replace(cache_path)
-    except OSError as error:
-        pass  # Read-only folders remain usable; GUI reports settings persistence errors.
+    write_json_atomic(folder_scores_path(source), {"version": CACHE_VERSION, "files": entries})
 
 def scan_folder(
     source: Path,

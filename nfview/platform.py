@@ -297,50 +297,25 @@ def reveal_in_explorer(path: Path) -> None:
     subprocess.Popen(["xdg-open", str(target.parent)])
 
 
-def launch_config_paths(filename: str) -> list[Path]:
-    """Places for app-wide settings: beside the app, then the user's LocalAppData.
+def launch_config_paths(filename: str = "") -> list[Path]:
+    """Return NFView's central per-user app-wide settings path inside LocalAppData."""
+    from nfview.storage import app_settings_path
 
-    The folder beside a packaged exe may be read-only (Program Files, a locked
-    ZIP extraction), so LocalAppData is the writable fallback.
-    """
-    base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
-    paths = [base / filename]
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        paths.append(Path(local) / "NFView" / "settings.json")
-    return paths
+    return [app_settings_path()]
 
 
-def read_launch_config(filename: str) -> dict:
-    """Return the most recently saved app-wide settings."""
-    import json
+def read_launch_config(filename: str = "") -> dict:
+    """Return app-wide settings from central LocalAppData storage."""
+    from nfview.storage import app_settings_path, read_json_dict
 
-    newest: tuple[float, dict] | None = None
-    for path in launch_config_paths(filename):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            modified = path.stat().st_mtime
-        except (OSError, ValueError):
-            continue
-        if isinstance(data, dict) and (newest is None or modified > newest[0]):
-            newest = (modified, data)
-    return newest[1] if newest else {}
+    return read_json_dict(app_settings_path())
 
 
-def write_launch_config(filename: str, settings: dict, skip: Path | None = None) -> bool:
-    """Write app-wide settings to the first writable location."""
-    import json
+def write_launch_config(filename: str = "", settings: dict | None = None, skip: Path | None = None) -> bool:
+    """Write app-wide settings to central LocalAppData storage."""
+    from nfview.storage import app_settings_path, write_json_atomic
 
-    text = json.dumps(settings, indent=2)
-    for path in launch_config_paths(filename):
-        if skip is not None and path == skip:
-            return True
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_name(path.name + ".tmp")
-            temporary.write_text(text, encoding="utf-8")
-            temporary.replace(path)
-            return True
-        except OSError:
-            continue
-    return False
+    target = app_settings_path()
+    if skip is not None and target == skip:
+        return True
+    return write_json_atomic(target, settings or {})

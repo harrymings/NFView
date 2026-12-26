@@ -4,6 +4,7 @@ Run with:  py -m unittest discover -s tests
 """
 from __future__ import annotations
 
+import os
 import tempfile
 import threading
 import unittest
@@ -36,10 +37,18 @@ def _photo(path: Path, sharp: bool = True, size=(320, 240)) -> Path:
 class TempFolder(unittest.TestCase):
     def setUp(self):
         self._temp = tempfile.TemporaryDirectory()
+        self._appdata = tempfile.TemporaryDirectory()
+        self._prev_appdata = os.environ.get("NFVIEW_APPDATA_DIR")
+        os.environ["NFVIEW_APPDATA_DIR"] = self._appdata.name
         self.root = Path(self._temp.name)
 
     def tearDown(self):
+        if self._prev_appdata is None:
+            os.environ.pop("NFVIEW_APPDATA_DIR", None)
+        else:
+            os.environ["NFVIEW_APPDATA_DIR"] = self._prev_appdata
         self._temp.cleanup()
+        self._appdata.cleanup()
 
 
 class CopyTests(TempFolder):
@@ -136,6 +145,31 @@ class DiscoveryTests(TempFolder):
         a = _photo(self.root / "a.jpg")
         copy_ranked_images([ImageScore(a, 10)], 5, self.root / "picks", source=self.root)
         self.assertEqual([p.name for p in discover_images(self.root)], ["a.jpg"])
+
+    def test_zero_dotfile_pollution_and_legacy_folder_migration(self):
+        import json
+        from nfview.storage import canonical_path, load_universal_lists
+
+        source = self.root / "shoot"
+        a = _photo(source / "a.jpg")
+        (source / ".image-screener-cache.json").write_text(json.dumps({"version": 4, "files": {}}), encoding="utf-8")
+        (source / ".image-screener-dates.json").write_text(json.dumps({}), encoding="utf-8")
+        (source / ".image-screener-settings.json").write_text(json.dumps({"keep_percent": 55}), encoding="utf-8")
+        (source / ".image-screener-review.json").write_text(
+            json.dumps({"version": 1, "favourites": ["a.jpg"], "rejected": [], "locked": [], "lists": {"1": ["a.jpg"]}}),
+            encoding="utf-8",
+        )
+        previews = source / ".image-screener-previews"
+        previews.mkdir()
+        (previews / "old.jpg").write_bytes(b"old")
+
+        scan_folder(source, 50)
+        self.assertEqual([p.name for p in source.iterdir()], ["a.jpg"])
+        self.assertEqual(load_universal_lists()["1"], [canonical_path(a)])
+
+        destination = self.root / "export_clean"
+        copy_ranked_images([ImageScore(a, 10)], 5, destination, source=source, include_sidecars=False)
+        self.assertEqual([p.name for p in destination.iterdir()], ["a.jpg"])
 
 
 class ScoringTests(TempFolder):

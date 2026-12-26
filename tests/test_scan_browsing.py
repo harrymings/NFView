@@ -1,4 +1,5 @@
 """Exercise browsing through Tk while the scoring worker is paused."""
+import os
 import tempfile
 import threading
 import time
@@ -27,9 +28,11 @@ class BrowseWhileRanking(unittest.TestCase):
                 raise RuntimeError("Test worker timed out")
             return int(path.stem)
 
-        with tempfile.TemporaryDirectory() as temp, patch.object(PreviewApp, "_save_settings"), patch(
-            "nfview.scanning.sharpness_score", side_effect=score
-        ):
+        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as appdata_temp, patch.object(
+            PreviewApp, "_save_settings"
+        ), patch("nfview.scanning.sharpness_score", side_effect=score):
+            prev_appdata = os.environ.get("NFVIEW_APPDATA_DIR")
+            os.environ["NFVIEW_APPDATA_DIR"] = appdata_temp
             source = Path(temp)
             for n in range(8):
                 Image.new("RGB", (50, 40)).save(source / f"{n}.jpg")
@@ -58,3 +61,7 @@ class BrowseWhileRanking(unittest.TestCase):
                 app._close()
                 app.preview_pool.shutdown(wait=True)
                 app.thumb_pool.shutdown(wait=True)
+                if prev_appdata is None:
+                    os.environ.pop("NFVIEW_APPDATA_DIR", None)
+                else:
+                    os.environ["NFVIEW_APPDATA_DIR"] = prev_appdata

@@ -32,6 +32,21 @@ from nfview.models import ImageScore
 from nfview.platform import find_photoshop, open_in_editor, open_in_photoshop, read_launch_config, reveal_in_explorer, write_launch_config
 from nfview.resources import CONFIG_FILENAME, SUPPORTED_EXTENSIONS
 from nfview.scanning import discover_images, scan_folder
+from nfview.storage import (
+    canonical_path,
+    folder_dates_path,
+    folder_review_path,
+    folder_settings_path,
+    folder_thumbs_dir,
+    load_universal_lists,
+    migrate_legacy_folder_files,
+    norm_key,
+    read_json_dict,
+    remove_photo_from_universal_lists,
+    save_universal_lists,
+    studio_profile_dir,
+    write_json_atomic,
+)
 from nfview.ui.collections import _move_to_recycle_bin
 
 
@@ -158,6 +173,7 @@ class StudioState:
         self.last_ping = time.monotonic()
         self.shutdown_requested_at: float | None = None
 
+        migrate_legacy_folder_files(self.source)
         self._load_folder_config()
         self._load_review_state()
 
@@ -183,12 +199,9 @@ class StudioState:
         launch_cfg = read_launch_config(CONFIG_FILENAME)
         if isinstance(launch_cfg, dict):
             merged.update(launch_cfg)
-        try:
-            folder_cfg = json.loads((self.source / CONFIG_FILENAME).read_text(encoding="utf-8"))
-            if isinstance(folder_cfg, dict):
-                merged.update(folder_cfg)
-        except (OSError, ValueError):
-            pass
+        folder_cfg = read_json_dict(folder_settings_path(self.source))
+        if folder_cfg:
+            merged.update(folder_cfg)
         self.settings = merged
 
     def _save_settings(self) -> None:
@@ -199,58 +212,42 @@ class StudioState:
                 mode=self.mode,
             )
             payload = dict(self.settings)
-            target = self.source / CONFIG_FILENAME
-        folder_saved = True
-        try:
-            tmp = target.with_suffix(".tmp")
-            tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-            tmp.replace(target)
-        except OSError:
-            folder_saved = False
-        write_launch_config(CONFIG_FILENAME, payload, skip=target if folder_saved else None)
+            source = self.source
+        write_json_atomic(folder_settings_path(source), payload)
+        write_launch_config(CONFIG_FILENAME, payload)
 
     def _load_review_state(self) -> None:
         with self.lock:
-            try:
-                state = json.loads((self.source / ".image-screener-review.json").read_text(encoding="utf-8"))
-                self.favourites = set(state.get("favourites", []))
-                self.rejected = set(state.get("rejected", []))
-                self.locked = set(state.get("locked", []))
-                self.custom_lists = {
-                    name: set(members)
-                    for name, members in state.get("lists", {}).items()
-                    if isinstance(members, list)
-                }
-                self.rotations = {
+            state = read_json_dict(folder_review_path(self.source))
+            self.favourites = set(state.get("favourites", []) if isinstance(state.get("favourites"), list) else [])
+            self.rejected = set(state.get("rejected", []) if isinstance(state.get("rejected"), list) else [])
+            self.locked = set(state.get("locked", []) if isinstance(state.get("locked"), list) else [])
+            raw_rot = state.get("rotations", {})
+            self.rotations = (
+                {
                     str(k): int(deg) % 360
-                    for k, deg in state.get("rotations", {}).items()
+                    for k, deg in raw_rot.items()
                     if isinstance(deg, (int, float)) and int(deg) % 360 in (90, 180, 270)
                 }
-            except (OSError, ValueError, TypeError, AttributeError):
-                self.favourites = set()
-                self.rejected = set()
-                self.locked = set()
-                self.custom_lists = {}
-                self.rotations = {}
+                if isinstance(raw_rot, dict)
+                else {}
+            )
+            # Custom lists live universally in %LOCALAPPDATA%/NFView/collections.json
+            self.custom_lists = {}
 
     def _save_review_state(self) -> None:
         with self.lock:
             state: dict[str, Any] = {
-                "version": 1,
+                "version": 2,
+                "folder": canonical_path(self.source),
                 "favourites": sorted(self.favourites),
                 "rejected": sorted(self.rejected),
                 "locked": sorted(self.locked),
-                "lists": {name: sorted(members) for name, members in self.custom_lists.items()},
             }
             if self.rotations:
                 state["rotations"] = {k: self.rotations[k] for k in sorted(self.rotations)}
-            target = self.source / ".image-screener-review.json"
-        try:
-            tmp = target.with_suffix(".tmp")
-            tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
-            tmp.replace(target)
-        except OSError:
-            pass
+            source = self.source
+        write_json_atomic(folder_review_path(source), state)
 
     def start_scan(self, force: bool = False) -> None:
         with self.lock:
@@ -340,12 +337,9 @@ class StudioState:
         threading.Thread(target=scan_worker, daemon=True).start()
 
     def _load_dates_worker(self, token: int, paths: list[Path]) -> None:
-        dates_file = self.source / ".image-screener-dates.json"
-        try:
-            saved = json.loads(dates_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            saved = {}
-        updated = dict(saved) if isinstance(saved, dict) else {}
+        dates_file = folder_dates_path(self.source)
+        saved = read_json_dict(dates_file)
+        updated = dict(saved)
         batch: dict[Path, tuple[float, float, bool]] = {}
         for idx, path in enumerate(paths, 1):
             if self.closed or token != self.dates_token:
@@ -382,12 +376,7 @@ class StudioState:
                         self.sort_dates.update(batch)
                 batch = {}
         if token == self.dates_token and not self.closed:
-            try:
-                tmp = dates_file.with_suffix(".tmp")
-                tmp.write_text(json.dumps(updated), encoding="utf-8")
-                tmp.replace(dates_file)
-            except OSError:
-                pass
+            write_json_atomic(dates_file, updated)
 
     def recompute_cutoff_locked(self) -> None:
         good = sorted(
@@ -414,6 +403,7 @@ class StudioState:
             self.thumb_mem.clear()
             self.preview_mem.clear()
             self._inflight_previews.clear()
+        migrate_legacy_folder_files(resolved)
         self._load_folder_config()
         self._load_review_state()
         self._save_settings()
@@ -489,12 +479,94 @@ class StudioState:
                 "editor_path": str(self.settings.get("editor_path", "")),
             }
 
+    def _universal_lists_view(self) -> tuple[dict[str, list[str]], dict[str, int]]:
+        u_lists = load_universal_lists()
+        with self.lock:
+            root_resolved = self.source.resolve()
+            result_key_by_norm = {norm_key(r.path): self.photo_key(r.path) for r in self.results}
+        folder_lists: dict[str, list[str]] = {}
+        list_totals: dict[str, int] = {}
+        for name in sorted(u_lists, key=lambda n: n.casefold()):
+            abs_members = u_lists[name]
+            local_keys: set[str] = set()
+            total_existing = 0
+            for m in abs_members:
+                mp = Path(m)
+                nk = norm_key(mp)
+                if nk in result_key_by_norm:
+                    local_keys.add(result_key_by_norm[nk])
+                else:
+                    try:
+                        resolved_m = mp.resolve()
+                        if resolved_m.is_relative_to(root_resolved):
+                            local_keys.add(resolved_m.relative_to(root_resolved).as_posix())
+                    except OSError:
+                        pass
+                if mp.is_file():
+                    total_existing += 1
+            folder_lists[name] = sorted(local_keys)
+            list_totals[name] = total_existing
+        return folder_lists, list_totals
+
     def review_action(self, body: dict[str, Any]) -> dict[str, Any]:
         action = str(body.get("action", ""))
         key = str(body.get("key", ""))
         list_name = str(body.get("listName", "")).strip()
+        save_folder_review = False
+        if action in ("create_list", "add_to_list", "remove_from_list", "rename_list", "delete_list"):
+            with self.lock:
+                if action in ("add_to_list", "remove_from_list") and key in self.locked:
+                    raise PermissionError("Photo is locked. Unlock it before changing review choices.")
+                if action == "create_list" and key and key in self.locked:
+                    raise PermissionError("Photo is locked. Unlock it before changing review choices.")
+            u_lists = load_universal_lists()
+            if action == "create_list":
+                if not list_name or len(list_name) > 60:
+                    raise ValueError("Use a list name between 1 and 60 characters.")
+                if any(n.casefold() == list_name.casefold() for n in u_lists):
+                    raise ValueError("A list with that name already exists.")
+                if key:
+                    abs_p = canonical_path(self.resolve_photo(key))
+                    u_lists[list_name] = [abs_p]
+                else:
+                    u_lists[list_name] = []
+                save_universal_lists(u_lists)
+            elif action == "add_to_list":
+                if list_name not in u_lists:
+                    raise ValueError("Custom list not found.")
+                abs_p = canonical_path(self.resolve_photo(key))
+                nk = norm_key(abs_p)
+                members = list(u_lists[list_name])
+                if nk not in {norm_key(p) for p in members}:
+                    members.append(abs_p)
+                u_lists[list_name] = members
+                save_universal_lists(u_lists)
+            elif action == "remove_from_list":
+                if list_name in u_lists:
+                    target_norm = norm_key(self.source / key)
+                    u_lists[list_name] = [p for p in u_lists[list_name] if norm_key(p) != target_norm]
+                    save_universal_lists(u_lists)
+            elif action == "rename_list":
+                new_name = str(body.get("newName", "")).strip()
+                if list_name not in u_lists or not new_name or len(new_name) > 60:
+                    raise ValueError("Invalid list name.")
+                if any(n.casefold() == new_name.casefold() and n != list_name for n in u_lists):
+                    raise ValueError("A list with that name already exists.")
+                u_lists[new_name] = u_lists.pop(list_name)
+                save_universal_lists(u_lists)
+            elif action == "delete_list":
+                if list_name not in u_lists:
+                    raise ValueError("List not found.")
+                local_members = set(self._universal_lists_view()[0].get(list_name, []))
+                with self.lock:
+                    if local_members & self.locked:
+                        raise PermissionError("Unlock locked photos inside this list before deleting it.")
+                del u_lists[list_name]
+                save_universal_lists(u_lists)
+            return self.review_payload()
+
         with self.lock:
-            if action in ("pick", "reject", "add_to_list", "remove_from_list") and key in self.locked:
+            if action in ("pick", "reject") and key in self.locked:
                 raise PermissionError("Photo is locked. Unlock it before changing review choices.")
             if action == "pick":
                 if key in self.favourites:
@@ -502,45 +574,20 @@ class StudioState:
                 else:
                     self.favourites.add(key)
                     self.rejected.discard(key)
+                save_folder_review = True
             elif action == "reject":
                 if key in self.rejected:
                     self.rejected.remove(key)
                 else:
                     self.rejected.add(key)
                     self.favourites.discard(key)
+                save_folder_review = True
             elif action == "lock":
                 if key in self.locked:
                     self.locked.remove(key)
                 else:
                     self.locked.add(key)
-            elif action == "create_list":
-                if not list_name or len(list_name) > 60:
-                    raise ValueError("Use a list name between 1 and 60 characters.")
-                if any(n.casefold() == list_name.casefold() for n in self.custom_lists):
-                    raise ValueError("A list with that name already exists.")
-                if key and key in self.locked:
-                    raise PermissionError("Photo is locked. Unlock it before changing review choices.")
-                self.custom_lists[list_name] = {key} if key else set()
-            elif action == "add_to_list":
-                if list_name not in self.custom_lists:
-                    raise ValueError("Custom list not found.")
-                self.custom_lists[list_name].add(key)
-            elif action == "remove_from_list":
-                if list_name in self.custom_lists:
-                    self.custom_lists[list_name].discard(key)
-            elif action == "rename_list":
-                new_name = str(body.get("newName", "")).strip()
-                if list_name not in self.custom_lists or not new_name or len(new_name) > 60:
-                    raise ValueError("Invalid list name.")
-                if any(n.casefold() == new_name.casefold() and n != list_name for n in self.custom_lists):
-                    raise ValueError("A list with that name already exists.")
-                self.custom_lists[new_name] = self.custom_lists.pop(list_name)
-            elif action == "delete_list":
-                if list_name not in self.custom_lists:
-                    raise ValueError("List not found.")
-                if self.custom_lists[list_name] & self.locked:
-                    raise PermissionError("Unlock locked photos inside this list before deleting it.")
-                del self.custom_lists[list_name]
+                save_folder_review = True
             elif action in ("rotate_left", "rotate_right"):
                 delta = 270 if action == "rotate_left" else 90
                 next_deg = (self.rotations.get(key, 0) + delta) % 360
@@ -548,18 +595,22 @@ class StudioState:
                     self.rotations.pop(key, None)
                 else:
                     self.rotations[key] = next_deg
+                save_folder_review = True
             else:
                 raise ValueError(f"Unknown review action: {action}")
-        self._save_review_state()
+        if save_folder_review:
+            self._save_review_state()
         return self.review_payload()
 
     def review_payload(self) -> dict[str, Any]:
+        folder_lists, list_totals = self._universal_lists_view()
         with self.lock:
             return {
                 "favourites": sorted(self.favourites),
                 "rejected": sorted(self.rejected),
                 "locked": sorted(self.locked),
-                "lists": {name: sorted(members) for name, members in sorted(self.custom_lists.items())},
+                "lists": folder_lists,
+                "listTotals": list_totals,
                 "rotations": dict(sorted(self.rotations.items())),
             }
 
@@ -626,7 +677,7 @@ class StudioState:
                 self.thumb_mem.move_to_end(cache_key)
                 return mem, etag
 
-        cache_root = self.source / ".image-screener-previews"
+        cache_root = folder_thumbs_dir(self.source)
         digest = hashlib.sha256(
             repr((path, st.st_size, st.st_mtime_ns, xmp_mtime_ns, extra_turns, "web360_v2")).encode("utf-8")
         ).hexdigest()
@@ -639,7 +690,7 @@ class StudioState:
             img.thumbnail((360, 360), Image.Resampling.LANCZOS)
             data = _encode_jpeg(img, quality=86)
             try:
-                cache_root.mkdir(exist_ok=True)
+                cache_root.mkdir(parents=True, exist_ok=True)
                 tmp = disk_path.with_name(f"{digest}.{os.getpid()}.{threading.get_ident()}.tmp")
                 tmp.write_bytes(data)
                 tmp.replace(disk_path)
@@ -765,10 +816,9 @@ class StudioState:
             self.favourites.discard(rel_key)
             self.rejected.discard(rel_key)
             self.rotations.pop(rel_key, None)
-            for members in self.custom_lists.values():
-                members.discard(rel_key)
             self.results = [r for r in self.results if r.path != path]
             self.recompute_cutoff_locked()
+        remove_photo_from_universal_lists(path)
         self._save_review_state()
 
     def copy_recommended(
@@ -778,52 +828,73 @@ class StudioState:
         include_reports: bool,
         source_kind: str = "recommended",
         list_name: str = "",
+        *,
+        create_subfolder: bool = True,
+        include_sidecars: bool = True,
     ) -> dict[str, Any]:
-        """Copy originals selected by sharpness cutoff, Favourites, or a custom list."""
+        """Copy originals selected by sharpness cutoff, Favourites, or a universal custom list."""
         if source_kind not in ("recommended", "favourites", "list"):
             raise ValueError(f"Unknown export source: {source_kind}")
         parent = Path(parent_dir).expanduser().resolve()
         if not parent.is_dir():
-            raise ValueError("Choose an existing parent folder.")
-        name = folder_name.strip()
-        reserved = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
-        if (
-            not name
-            or name in (".", "..")
-            or name.split(".")[0].upper() in reserved
-            or any(c in name for c in '<>:"/\\|?*')
-            or name.endswith((".", " "))
-        ):
-            raise ValueError("Enter a valid folder name without special characters.")
-        destination = (parent / name).resolve()
-        if destination.exists():
-            raise ValueError("That destination folder already exists.")
-        if destination == self.source or self.source in destination.parents:
-            raise ValueError("Choose a destination outside the active photo folder.")
+            raise ValueError("Choose an existing destination folder.")
+        if create_subfolder:
+            name = folder_name.strip()
+            reserved = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+            if (
+                not name
+                or name in (".", "..")
+                or name.split(".")[0].upper() in reserved
+                or any(c in name for c in '<>:"/\\|?*')
+                or name.endswith((".", " "))
+            ):
+                raise ValueError("Enter a valid folder name without special characters.")
+            destination = (parent / name).resolve()
+            if destination.exists():
+                raise ValueError(
+                    "That destination folder already exists. Uncheck 'Create new subfolder' to export directly into an existing folder."
+                )
+            if destination == self.source:
+                raise ValueError("Choose a destination outside the active photo folder.")
+        else:
+            destination = parent
+            if destination == self.source:
+                raise ValueError("Choose a destination folder different from the active photo folder.")
 
-        with self.lock:
-            results = list(self.results)
-            cutoff = self.cutoff
-            mode = self.mode
-            source = self.source
-            if source_kind == "favourites":
-                selected_keys: set[str] | None = set(self.favourites)
-            elif source_kind == "list":
-                if list_name not in self.custom_lists:
-                    raise ValueError("Custom list not found.")
-                selected_keys = set(self.custom_lists[list_name])
-            else:
-                selected_keys = None
-
-        if selected_keys is not None:
-            # Export exactly the chosen photos, regardless of score. Pending scan
-            # entries have score -inf and still pass the -inf cutoff below.
-            results = [r for r in results if not r.error and self.photo_key(r.path) in selected_keys]
+        if source_kind == "list":
+            u_lists = load_universal_lists()
+            if list_name not in u_lists:
+                raise ValueError("Custom list not found.")
+            results = [ImageScore(Path(p), 0.0) for p in u_lists[list_name] if Path(p).is_file()]
             cutoff = float("-inf")
+            with self.lock:
+                mode = self.mode
+                root_resolved = self.source.resolve()
+            all_inside_source = bool(results) and all(r.path.resolve().is_relative_to(root_resolved) for r in results)
+            copy_source: Path | None = root_resolved if all_inside_source else None
             if not results:
-                raise ValueError("There are no photos in that selection to export.")
+                raise ValueError("There are no photos in that list to export.")
+        else:
+            with self.lock:
+                results = list(self.results)
+                cutoff = self.cutoff
+                mode = self.mode
+                copy_source = self.source
+                selected_keys: set[str] | None = set(self.favourites) if source_kind == "favourites" else None
+            if selected_keys is not None:
+                results = [r for r in results if not r.error and self.photo_key(r.path) in selected_keys]
+                cutoff = float("-inf")
+                if not results:
+                    raise ValueError("There are no photos in that selection to export.")
 
-        copied, skipped = copy_ranked_images(results, cutoff, destination, source=source)
+        copied, skipped = copy_ranked_images(
+            results,
+            cutoff,
+            destination,
+            source=copy_source,
+            include_sidecars=include_sidecars,
+            write_marker=False,
+        )
         reports: list[str] = []
         if include_reports:
             try:
@@ -1035,6 +1106,8 @@ def create_server(
                         bool(body.get("includeReports", False)),
                         source_kind=str(body.get("source", "recommended")),
                         list_name=str(body.get("listName", "")),
+                        create_subfolder=bool(body.get("createSubfolder", True)),
+                        include_sidecars=bool(body.get("includeSidecars", True)),
                     )
                     self._send_json(HTTPStatus.OK, summary)
                     return
@@ -1239,7 +1312,7 @@ def launch_studio_app(
         if open_window:
             browser_exe = _find_chromium_app_browser()
             if browser_exe is not None:
-                profile_dir = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "NFView" / "studio-profile"
+                profile_dir = studio_profile_dir()
                 profile_dir.mkdir(parents=True, exist_ok=True)
                 browser_proc = subprocess.Popen(
                     [

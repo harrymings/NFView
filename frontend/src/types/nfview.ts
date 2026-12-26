@@ -21,6 +21,7 @@ export interface ReviewState {
   rejected: string[];
   locked: string[];
   lists: Record<string, string[]>;
+  listTotals?: Record<string, number>;
   rotations?: Record<string, number>;
 }
 

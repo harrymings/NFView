@@ -23,6 +23,7 @@ from nfview.platform import configure_display, enable_dark_titlebar, open_in_edi
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.scanning import folder_signature
 from nfview.stacking import stack_images
+from nfview.storage import folder_settings_path, migrate_legacy_folder_files, read_json_dict
 
 from nfview.ui.layout import LayoutMixin
 from nfview.ui.collections import CollectionsMixin
@@ -45,11 +46,8 @@ class PreviewApp(LayoutMixin, CollectionsMixin, ViewerMixin, BrowserMixin, Scann
         self.results: list[ImageScore] = []
         self.scan_indices = None
         self.cutoff = float("inf")
-        self.settings = {}
-        try:
-            self.settings = json.loads((source/CONFIG_FILENAME).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
+        migrate_legacy_folder_files(source)
+        self.settings = read_json_dict(folder_settings_path(source))
         self.favourites=set()
         self.rejected=set()
         self.locked_photos=set()

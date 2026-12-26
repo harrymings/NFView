@@ -54,9 +54,9 @@ Pin a reference shot (`C`) and drag the center split divider to compare sharpnes
 - **Zero-Drift Live Overlays**: 1:1 visible-viewport Focus Peaking (`K`), Highlight/Shadow Clipping (`J`), customizable Grid & X/Y/Angle guide lines (`T`), and Swipe Compare (`C`).
 - **Date, Time & Custom Range Filters**: Filter by capture day, time-of-day buckets (`Morning`, `Afternoon`, `Evening`, `Night`), individual hour slots, or **Custom date range…** / **Custom time range…** (including overnight ranges like `22:00`–`04:00`).
 - **Fast Previews & Full-Size RAW Support**: Uses native-resolution embedded camera JPEGs when they match RAW dimensions (including Nikon Z5 II HE/HE\* and D5600) and falls back to `rawpy` decoding when needed, backed by an LRU full-preview cache with adjacent prefetching.
-- **Safe Culling & Export**: Atomic `.part` copy export preserves subfolder structure, copies `.xmp`/`.pp3`/`.dop` sidecars, marks outputs with `.nfview-output`, and uses the OS Recycle Bin for deletions. Auto-detects Photoshop and reveals files directly in Windows Explorer (`Ctrl+E`).
-- **Flexible Export**: Export recommended photos, Favourites, or any custom list to a new folder. The export dialog shows the photo count for each source and copies originals with their sidecars. Favourites and custom lists can be exported while a folder scan finishes; recommended photos are available once scoring completes.
-- **Favourites & Custom Lists**: Use the star in the top bar to add the current photo to any custom list, and the Inspector’s **Favourite** action to mark keepers. Star badges on thumbnails show list membership at a glance.
+- **Safe Culling & Export**: Atomic `.part` copy export preserves subfolder structure when exporting from a folder, optionally copies `.xmp`/`.pp3`/`.dop` sidecars (or **Export images only**), optionally writes directly into an existing folder without creating a subfolder, registers export destinations centrally in `%LOCALAPPDATA%\NFView\exports.json` (no `.nfview-output` files cluttering exports), and uses the OS Recycle Bin for deletions. Auto-detects Photoshop and reveals files directly in Windows Explorer (`Ctrl+E`).
+- **Flexible Export**: Export recommended photos, Favourites, or any universal custom list. The export dialog shows photo counts across sources and supports **Create new subfolder** (toggleable for direct export) and **Export images only** (skip sidecars and reports). Favourites and custom lists can be exported while a folder scan finishes; recommended photos are available once scoring completes.
+- **Favourites & Universal Custom Lists**: Custom lists are stored globally in `%LOCALAPPDATA%\NFView\collections.json` so your lists stay available across every folder you open. Use the star (`M`) in the top bar to create a list and add the current photo in one step, or toggle membership on any existing list. Star badges on thumbnails show list membership at a glance.
 
 ## Run the Windows Beta
 
@@ -111,7 +111,16 @@ The main viewer uses a native-size camera JPEG when it matches the RAW sensor di
 
 ## Cache and Settings
 
-Version-3 `.image-screener-cache.json` reuses scores for unchanged files. Thumbnail previews, capture dates, folder settings, and review choices are stored in `.image-screener-*` files beside the folder (app-wide settings fall back to `%LOCALAPPDATA%\NFView\settings.json`; browser layout state persists in `%LOCALAPPDATA%\NFView\studio-profile`). Keep `.image-screener-review.json` when moving a folder to retain Favourites, Rejects, Locks, and Lists.
+All NFView app data lives centrally in `%LOCALAPPDATA%\NFView\` — your photo folders and export destinations stay completely free of `.image-screener-*` or `.nfview-output` files:
+
+- `settings.json`: App-wide preferences and last opened folder.
+- `collections.json`: Universal custom lists shared across all folders.
+- `exports.json`: Registry of exported folders so recursive scans skip them without adding marker files.
+- `folders/<hash>/`: Per-folder score cache (`scores.json`), capture dates (`dates.json`), folder settings (`settings.json`), and review state (`review.json`: Favourites, Rejects, Locks, Rotations).
+- `thumbnails/<hash>/`: Cached display thumbnails.
+- `studio-profile/`: Isolated Chromium app-window profile and layout state.
+
+Any legacy `.image-screener-*` files or `.image-screener-previews/` folder found in an opened folder are automatically migrated into `%LOCALAPPDATA%\NFView\` and removed from the photo folder.
 
 ## Command-Line Options
 

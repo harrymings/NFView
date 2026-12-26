@@ -18,6 +18,7 @@ from nfview.platform import configure_display, read_launch_config
 from nfview.exporting import copy_ranked_images, export_report
 from nfview.scanning import scan_folder
 from nfview.stacking import stack_images
+from nfview.storage import folder_settings_path, migrate_legacy_folder_files, read_json_dict
 from nfview.web_server import launch_studio_app, resolve_web_dist
 
 def parse_args() -> argparse.Namespace:
@@ -60,10 +61,9 @@ def main() -> int:
             return 2
         initial_photo = args.source.resolve()
         args.source = initial_photo.parent
-    try:
-        folder_settings = json.loads((args.source/CONFIG_FILENAME).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        folder_settings = {}
+    if args.source.is_dir():
+        migrate_legacy_folder_files(args.source)
+    folder_settings = read_json_dict(folder_settings_path(args.source)) if args.source.is_dir() else {}
     if not supplied("--keep-percent"):
         args.keep_percent = folder_settings.get("keep_percent", args.keep_percent)
     if not supplied("--mode") and not args.reference:

@@ -13,9 +13,10 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 
 
-from nfview.resources import APP_ICON_PNG, CACHE_FILENAME, CONFIG_FILENAME
+from nfview.resources import APP_ICON_PNG, CONFIG_FILENAME
 from nfview.exporting import export_report
 from nfview.platform import enable_dark_titlebar, write_launch_config
+from nfview.storage import folder_scores_path, folder_settings_path, write_json_atomic
 
 class DialogsMixin:
     def _prompt_custom_date_range(self) -> tuple[str, str] | None:
@@ -362,7 +363,7 @@ class DialogsMixin:
 
     def _cache_age(self):
         try:
-            hours = max(0,(time.time()-(self.source/CACHE_FILENAME).stat().st_mtime)/3600)
+            hours = max(0,(time.time()-folder_scores_path(self.source).stat().st_mtime)/3600)
             self.cache_text.set(f"Cache: {hours:.1f}h old")
         except OSError:
             self.cache_text.set("No folder cache yet")
@@ -398,19 +399,10 @@ class DialogsMixin:
             grid_color=getattr(self,"grid_color","#d4d4d4"),
             custom_guides=list(getattr(self,"custom_guides",[])),
         )
-        target = self.source/CONFIG_FILENAME
-        folder_saved = True
-        try:
-            temporary = target.with_suffix(".tmp")
-            temporary.write_text(json.dumps(self.settings,indent=2),encoding="utf-8")
-            temporary.replace(target)
-        except OSError:
-            folder_saved = False
-        # A small launch locator restores the last folder when no CLI folder is supplied.
-        # Saved separately so a read-only photo folder or app folder never blocks it.
-        app_saved = write_launch_config(CONFIG_FILENAME, self.settings, skip=target if folder_saved else None)
-        if not folder_saved:
-            self.cache_text.set("Settings not saved: folder is read-only" if app_saved else "Settings could not be saved")
+        folder_saved = write_json_atomic(folder_settings_path(self.source), self.settings)
+        app_saved = write_launch_config(CONFIG_FILENAME, self.settings)
+        if not folder_saved and not app_saved:
+            self.cache_text.set("Settings could not be saved")
 
     def _close(self):
         if self.busy and getattr(self,"operation",None) in ("copy","stack"):

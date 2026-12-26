@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -28,6 +29,9 @@ def _sample_jpg(path: Path, value: int = 120) -> Path:
 class WebServerTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
+        self._appdata = tempfile.TemporaryDirectory()
+        self._prev_appdata = os.environ.get("NFVIEW_APPDATA_DIR")
+        os.environ["NFVIEW_APPDATA_DIR"] = self._appdata.name
         self.root = Path(self._tmp.name)
         _sample_jpg(self.root / "DSC_0001.jpg", 1)
         _sample_jpg(self.root / "sub" / "DSC_0002.jpg", 2)
@@ -47,7 +51,12 @@ class WebServerTests(unittest.TestCase):
         self.state.close()
         self.server.shutdown()
         self.server.server_close()
+        if self._prev_appdata is None:
+            os.environ.pop("NFVIEW_APPDATA_DIR", None)
+        else:
+            os.environ["NFVIEW_APPDATA_DIR"] = self._prev_appdata
         self._tmp.cleanup()
+        self._appdata.cleanup()
 
     def _get(self, path: str):
         with urlopen(f"http://127.0.0.1:{self.port}{path}") as resp:
@@ -407,6 +416,49 @@ class WebServerTests(unittest.TestCase):
         details = json.loads(results["details"][2].decode("utf-8"))
         self.assertEqual((details["width"], details["height"]), (320, 240))
         self.assertEqual(mock_full.call_count, 1)
+
+    def test_universal_lists_persist_across_folders_and_direct_images_only_export(self):
+        (self.root / "DSC_0001.xmp").write_text("<x/>", encoding="utf-8")
+        self._post("/api/review", {"action": "create_list", "listName": "1", "key": "DSC_0001.jpg"})
+
+        with tempfile.TemporaryDirectory() as other_tmp, tempfile.TemporaryDirectory() as export_tmp:
+            folder_b = Path(other_tmp).resolve()
+            export_dir = Path(export_tmp).resolve()
+            _sample_jpg(folder_b / "OTHER_0099.jpg", 77)
+            (folder_b / "OTHER_0099.xmp").write_text("<y/>", encoding="utf-8")
+
+            _, opened = self._post("/api/folder/open", {"path": str(folder_b)})
+            self.assertIn("1", opened["review"]["lists"])
+            self.assertEqual(opened["review"]["lists"]["1"], [])
+            self.assertEqual(opened["review"]["listTotals"]["1"], 1)
+
+            # Wait briefly for folder_b scan so OTHER_0099.jpg is discovered and no dot-files appear
+            for _ in range(50):
+                if not self.state.busy and len(self.state.results) == 1:
+                    break
+                threading.Event().wait(0.05)
+            self.assertEqual(sorted(p.name for p in folder_b.iterdir()), ["OTHER_0099.jpg", "OTHER_0099.xmp"])
+
+            _, rev = self._post("/api/review", {"action": "add_to_list", "listName": "1", "key": "OTHER_0099.jpg"})
+            self.assertEqual(rev["review"]["lists"]["1"], ["OTHER_0099.jpg"])
+            self.assertEqual(rev["review"]["listTotals"]["1"], 2)
+
+            # Export directly into existing export_dir with images only (no subfolder, no sidecars, no marker)
+            code, summary = self._post(
+                "/api/copy",
+                {
+                    "parentDir": str(export_dir),
+                    "folderName": "",
+                    "includeReports": False,
+                    "source": "list",
+                    "listName": "1",
+                    "createSubfolder": False,
+                    "includeSidecars": False,
+                },
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(summary["copied"], 2)
+            self.assertEqual(sorted(p.name for p in export_dir.iterdir()), ["DSC_0001.jpg", "OTHER_0099.jpg"])
 
 
 if __name__ == "__main__":

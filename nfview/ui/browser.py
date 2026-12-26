@@ -13,6 +13,7 @@ from PIL import Image, ImageTk
 from nfview.models import ImageScore
 from nfview.imaging import preview_for
 from nfview.metadata import read_capture_timestamp
+from nfview.storage import folder_dates_path, folder_thumbs_dir, read_json_dict, write_json_atomic
 
 @dataclass
 class ThumbnailCard:
@@ -304,12 +305,9 @@ class BrowserMixin:
 
         def worker():
             dates = {}
-            target = self.source / ".image-screener-dates.json"
-            try:
-                saved = json.loads(target.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                saved = {}
-            updated = dict(saved) if isinstance(saved, dict) else {}
+            target = folder_dates_path(self.source)
+            saved = read_json_dict(target)
+            updated = dict(saved)
             batch = {}
             for idx, path in enumerate(missing, 1):
                 if self.closed or token != self.sort_token:
@@ -461,7 +459,7 @@ class BrowserMixin:
         self._style_card(result)
 
     def _load_thumbnails(self, visible_results, generation):
-        cache_root=self.source/".image-screener-previews"
+        cache_root = folder_thumbs_dir(self.source)
         def load(result,key):
             try:
                 name=hashlib.sha256(repr(key).encode("utf-8")).hexdigest()
@@ -473,7 +471,7 @@ class BrowserMixin:
                     image=Image.fromarray(preview_for(result.path, round(174*self.display_scale)))
                     image.thumbnail((round(174*self.display_scale),round(104*self.display_scale)),Image.Resampling.LANCZOS)
                     try:
-                        cache_root.mkdir(exist_ok=True)
+                        cache_root.mkdir(parents=True, exist_ok=True)
                         temporary=cached_path.with_name(name+f".{os.getpid()}.{threading.get_ident()}.tmp")
                         image.save(temporary,format="PNG")
                         temporary.replace(cached_path)

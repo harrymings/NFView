@@ -59,26 +59,62 @@ class CollectionsMixin:
             return str(path)
 
     def _load_review_state(self):
-        try:
-            state=json.loads((self.source/".image-screener-review.json").read_text(encoding="utf-8"))
-            self.favourites=set(state.get("favourites",[]))
-            self.rejected=set(state.get("rejected",[]))
-            self.locked_photos=set(state.get("locked",[]))
-            self.custom_lists={name:set(members) for name,members in state.get("lists",{}).items()}
-        except (OSError,ValueError,TypeError,AttributeError):
-            self.favourites=set();self.rejected=set();self.locked_photos=set();self.custom_lists={}
+        from pathlib import Path
+        from nfview.storage import folder_review_path, load_universal_lists, migrate_legacy_folder_files, read_json_dict
+
+        migrate_legacy_folder_files(self.source)
+        state = read_json_dict(folder_review_path(self.source))
+        self.favourites = set(state.get("favourites", []))
+        self.rejected = set(state.get("rejected", []))
+        self.locked_photos = set(state.get("locked", []))
+        root_resolved = self.source.resolve()
+        self.custom_lists = {}
+        for name, members in load_universal_lists().items():
+            local: set[str] = set()
+            for m in members:
+                mp = Path(m).resolve()
+                if mp.is_relative_to(root_resolved):
+                    local.add(mp.relative_to(root_resolved).as_posix())
+            self.custom_lists[name] = local
 
     def _save_review_state(self):
-        state={"version":1,"favourites":sorted(self.favourites),"rejected":sorted(self.rejected),"locked":sorted(self.locked_photos),"lists":{name:sorted(members) for name,members in self.custom_lists.items()}}
-        target=self.source/".image-screener-review.json"
-        try:
-            temporary=target.with_suffix(".tmp")
-            temporary.write_text(json.dumps(state,indent=2),encoding="utf-8")
-            temporary.replace(target)
-            return True
-        except OSError:
-            messagebox.showerror("Could not save review choices","This folder is offline or read-only. Your originals are unchanged; review choices could not be saved.",parent=self.root)
+        from pathlib import Path
+        from nfview.storage import (
+            canonical_path,
+            folder_review_path,
+            load_universal_lists,
+            save_universal_lists,
+            write_json_atomic,
+        )
+
+        state = {
+            "version": 2,
+            "folder": canonical_path(self.source),
+            "favourites": sorted(self.favourites),
+            "rejected": sorted(self.rejected),
+            "locked": sorted(self.locked_photos),
+        }
+        ok = write_json_atomic(folder_review_path(self.source), state)
+        u_lists = load_universal_lists()
+        root_resolved = self.source.resolve()
+        updated: dict[str, list[str]] = {}
+        for name, local_members in self.custom_lists.items():
+            kept = [
+                p for p in u_lists.get(name, [])
+                if not Path(p).resolve().is_relative_to(root_resolved)
+            ]
+            for rel in local_members:
+                kept.append(canonical_path(self.source / rel))
+            updated[name] = kept
+        save_universal_lists(updated)
+        if not ok:
+            messagebox.showerror(
+                "Could not save review choices",
+                "NFView could not write to your local app data folder. Your originals are unchanged.",
+                parent=self.root,
+            )
             return False
+        return True
 
     def _update_collections(self):
         values=["All photos","Recommended","Favourites","Rejected","Locked"]+["List: "+name for name in sorted(self.custom_lists,key=str.casefold)]

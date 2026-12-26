@@ -11,6 +11,7 @@ from pathlib import Path
 
 from nfview.models import ImageScore
 from nfview.resources import OUTPUT_MARKER, SIDECAR_EXTENSIONS
+from nfview.storage import register_export_folder
 
 def export_report(results, cutoff, destination, mode, report_base=None):
     """Write reports beside the copied folder without modifying originals."""
@@ -87,20 +88,26 @@ def copy_ranked_images(
     destination: Path,
     source: Path | None = None,
     cancel: threading.Event | None = None,
+    *,
+    include_sidecars: bool = True,
+    write_marker: bool = False,
 ) -> tuple[int, int]:
-    """Copy recommended originals (and their sidecars) without overwriting anything.
+    """Copy recommended originals without overwriting anything.
 
     Subfolders below ``source`` are preserved so photos sharing a filename in
-    different folders are all copied. An existing target with identical contents is
-    treated as already copied; a different file with the same name is kept and
-    the new copy receives a numbered suffix.
+    different folders are all copied. Sidecar files (.xmp/.pp3/.dop) are copied
+    only when ``include_sidecars`` is True. No marker file is written unless
+    ``write_marker`` is explicitly requested; the destination is recorded in
+    NFView's central export registry so scans skip it cleanly.
     """
     destination = Path(destination)
     root = Path(source).resolve() if source else None
-    if root and (root == destination.resolve() or destination.resolve() in root.parents):
-        raise ValueError("Choose a copy folder separate from the source or below it.")
+    if root and root == destination.resolve():
+        raise ValueError("Choose a copy folder separate from the active source folder.")
     destination.mkdir(parents=True, exist_ok=True)
-    (destination / OUTPUT_MARKER).touch(exist_ok=True)
+    register_export_folder(destination)
+    if write_marker:
+        (destination / OUTPUT_MARKER).touch(exist_ok=True)
     copied = 0
     skipped = 0
     for result in results:
@@ -121,12 +128,13 @@ def copy_ranked_images(
             copied += 1
         else:
             skipped += 1
-        for sidecar in _sidecars_for(result.path):
-            suffix = sidecar.name[len(result.path.stem):]
-            sidecar_target = target.with_name(target.stem + suffix)
-            if not sidecar_target.exists():
-                try:
-                    _atomic_copy(sidecar, sidecar_target)
-                except FileExistsError:
-                    pass
+        if include_sidecars:
+            for sidecar in _sidecars_for(result.path):
+                suffix = sidecar.name[len(result.path.stem):]
+                sidecar_target = target.with_name(target.stem + suffix)
+                if not sidecar_target.exists():
+                    try:
+                        _atomic_copy(sidecar, sidecar_target)
+                    except FileExistsError:
+                        pass
     return copied, skipped

@@ -79,11 +79,21 @@ export const studioApi = {
     folderName: string,
     includeReports: boolean,
     source: ExportSource = "recommended",
-    listName = ""
+    listName = "",
+    createSubfolder = true,
+    includeSidecars = true
   ) =>
     requestJson<{ copied: number; skipped: number; destination: string; reports: string[] }>("/api/copy", {
       method: "POST",
-      body: JSON.stringify({ parentDir, folderName, includeReports, source, listName }),
+      body: JSON.stringify({
+        parentDir,
+        folderName,
+        includeReports,
+        source,
+        listName,
+        createSubfolder,
+        includeSidecars,
+      }),
     }),
 };
 

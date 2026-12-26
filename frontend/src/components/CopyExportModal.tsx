@@ -42,6 +42,8 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
   const [sourceValue, setSourceValue] = useState<SourceValue>("recommended");
   const [newName, setNewName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
+  const [createSubfolder, setCreateSubfolder] = useState(true);
+  const [imagesOnly, setImagesOnly] = useState(false);
   const [includeReports, setIncludeReports] = useState(false);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState("");
@@ -110,7 +112,15 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
         source = "list";
         listName = selected.value.slice(5);
       }
-      const summary = await studioApi.copyRecommended(parentDir, newName, includeReports, source, listName);
+      const summary = await studioApi.copyRecommended(
+        parentDir,
+        newName,
+        includeReports && !imagesOnly,
+        source,
+        listName,
+        createSubfolder,
+        !imagesOnly
+      );
       onCopied(`Copied ${summary.copied} photos into ${summary.destination}`);
       onClose();
     } catch (err) {
@@ -148,7 +158,7 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
 
         <div className="p-6 space-y-4 text-xs">
           <p className="text-on-surface-variant">
-            Originals and sidecars (.xmp/.pp3/.dop) are copied safely without altering your source folder.
+            Copies your selected originals safely without altering your source folder or adding hidden app files.
           </p>
 
           <label className="block space-y-1.5">
@@ -156,7 +166,7 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
             <select
               value={selected.value}
               onChange={(e) => setSourceValue(e.target.value)}
-              className="w-full h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] text-on-surface focus:outline-none focus:border-primary"
+              className="w-full h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 focus:border-primary"
             >
               {options.map((o) => (
                 <option key={o.value} value={o.value} disabled={o.count === 0} className="bg-surface-container">
@@ -167,47 +177,78 @@ export const CopyExportModal: React.FC<CopyExportModalProps> = ({
           </label>
 
           <div className="space-y-1.5">
-            <span className="text-on-surface-variant font-medium">Parent folder</span>
+            <span className="text-on-surface-variant font-medium">
+              {createSubfolder ? "Parent folder" : "Destination folder"}
+            </span>
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={parentDir}
+                aria-label={createSubfolder ? "Parent folder" : "Destination folder"}
                 onChange={(e) => setParentDir(e.target.value)}
-                className="flex-1 h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] font-mono text-on-surface"
+                className="flex-1 min-w-0 h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] font-mono text-on-surface"
               />
               <button
                 type="button"
                 onClick={browseParent}
-                className="h-8 px-3 rounded-full bg-surface-bright/45 hover:bg-surface-bright/70 text-on-surface flex items-center gap-1.5"
+                className="h-8 px-3 rounded-full bg-surface-bright/45 hover:bg-surface-bright/70 text-on-surface flex items-center gap-1.5 shrink-0 transition-colors"
               >
-                <FolderOpen className="w-3.5 h-3.5" />
+                <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
                 Browse
               </button>
             </div>
           </div>
 
-          <label className="block space-y-1.5">
-            <span className="text-on-surface-variant font-medium">New folder name</span>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => {
-                setNewName(e.target.value);
-                setNameEdited(true);
-              }}
-              className="w-full h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] font-mono text-on-surface"
-            />
-          </label>
+          {createSubfolder && (
+            <label className="block space-y-1.5">
+              <span className="text-on-surface-variant font-medium">New folder name</span>
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setNameEdited(true);
+                }}
+                className="w-full h-8 px-3 rounded-full bg-surface-container-lowest/70 border border-white/[0.08] font-mono text-on-surface"
+              />
+            </label>
+          )}
 
-          <label className="flex items-center gap-2 text-on-surface-variant cursor-pointer">
-            <input
-              type="checkbox"
-              checked={includeReports}
-              onChange={(e) => setIncludeReports(e.target.checked)}
-              className="rounded border-white/20 bg-surface-container-lowest"
-            />
-            Also export CSV and HTML culling reports
-          </label>
+          <div className="space-y-2 pt-0.5">
+            <label className="flex items-center gap-2 text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                checked={createSubfolder}
+                onChange={(e) => setCreateSubfolder(e.target.checked)}
+                className="rounded border-white/20 bg-surface-container-lowest"
+              />
+              Create new subfolder
+            </label>
+
+            <label className="flex items-center gap-2 text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                checked={imagesOnly}
+                onChange={(e) => {
+                  setImagesOnly(e.target.checked);
+                  if (e.target.checked) setIncludeReports(false);
+                }}
+                className="rounded border-white/20 bg-surface-container-lowest"
+              />
+              Export images only (skip .xmp / .pp3 / .dop sidecar files)
+            </label>
+
+            <label className={`flex items-center gap-2 ${imagesOnly ? "text-on-surface-variant/45 cursor-not-allowed" : "text-on-surface-variant cursor-pointer"}`}>
+              <input
+                type="checkbox"
+                checked={includeReports && !imagesOnly}
+                disabled={imagesOnly}
+                onChange={(e) => setIncludeReports(e.target.checked)}
+                className="rounded border-white/20 bg-surface-container-lowest disabled:opacity-40"
+              />
+              Also export CSV and HTML culling reports
+            </label>
+          </div>
 
           {error && <p className="text-[11px] text-error">{error}</p>}
         </div>
