@@ -1,4 +1,11 @@
-import type { OverlaySettings, PhotoDetails, ReviewState, StudioStateResponse } from "../types/nfview";
+import type {
+  DirectoryListing,
+  OverlaySettings,
+  PhotoDetails,
+  RecentFolderItem,
+  ReviewState,
+  StudioStateResponse,
+} from "../types/nfview";
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   let res: Response;
@@ -49,6 +56,21 @@ export const studioApi = {
     requestJson<StudioStateResponse>("/api/folder/open", {
       method: "POST",
       body: JSON.stringify({ path }),
+    }),
+  listDirectory: (path?: string, signal?: AbortSignal) =>
+    requestJson<DirectoryListing>(
+      path ? `/api/fs/list?path=${encodeURIComponent(path)}` : "/api/fs/list",
+      signal ? { signal } : undefined
+    ),
+  removeRecentFolder: (path: string) =>
+    requestJson<{ recentFolders: RecentFolderItem[] }>("/api/folder/recent/remove", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
+  clearRecentFolders: () =>
+    requestJson<{ recentFolders: RecentFolderItem[] }>("/api/folder/recent/remove", {
+      method: "POST",
+      body: JSON.stringify({ clearAll: true }),
     }),
   chooseDirectory: (initialDir: string) =>
     requestJson<{ path: string | null }>("/api/choose-directory", {

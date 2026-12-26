@@ -38,6 +38,28 @@ export interface PhotoItem {
   hasCaptureTime?: boolean;
 }
 
+export interface RecentFolderItem {
+  path: string;
+  name: string;
+  parent: string;
+}
+
+export interface DirectoryEntry {
+  name: string;
+  path: string;
+}
+
+export interface DirectoryListing {
+  current: string;
+  currentName: string;
+  parent: string | null;
+  directPhotoCount: number;
+  breadcrumbs: DirectoryEntry[];
+  drives: DirectoryEntry[];
+  folders: DirectoryEntry[];
+  accessDenied?: boolean;
+}
+
 export interface StudioStateResponse {
   folder: string;
   folderName: string;
@@ -52,6 +74,7 @@ export interface StudioStateResponse {
   detectedEditor?: string;
   settings: OverlaySettings;
   review: ReviewState;
+  recentFolders?: RecentFolderItem[];
   photos: PhotoItem[];
 }
 

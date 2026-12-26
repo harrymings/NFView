@@ -28,6 +28,9 @@ export function App() {
     notify,
     preloadNeighbor,
     chooseFolder,
+    openFolderByPath,
+    removeRecentFolder,
+    clearRecentFolders,
     rescan,
     cancelScan,
     setKeepPercent,
@@ -84,6 +87,7 @@ export function App() {
   } = usePhotoFilter(photos, review);
 
   const vp = useViewportControls();
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false);
   const [listMenuOpen, setListMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -273,6 +277,26 @@ export function App() {
     [runReviewAction, collection, setCollection]
   );
 
+  const handleChooseFolder = useCallback(async () => {
+    const ok = await chooseFolder();
+    if (ok) {
+      vp.resetView();
+      vp.setCompareKey(null);
+    }
+  }, [chooseFolder, vp]);
+
+  const handleOpenFolderByPath = useCallback(
+    async (path: string) => {
+      const ok = await openFolderByPath(path);
+      if (ok) {
+        vp.resetView();
+        vp.setCompareKey(null);
+      }
+      return ok;
+    },
+    [openFolderByPath, vp]
+  );
+
   const handleRequestDeleteList = useCallback((listName: string) => {
     setConfirmAction({ kind: "delete-list", listName });
   }, []);
@@ -288,7 +312,8 @@ export function App() {
 
       if (e.ctrlKey && (e.key === "o" || e.key === "O")) {
         e.preventDefault();
-        chooseFolder();
+        setFolderMenuOpen(false);
+        handleChooseFolder();
       } else if (e.ctrlKey && (e.key === "e" || e.key === "E")) {
         e.preventDefault();
         if (selectedPhoto) revealInExplorer(selectedPhoto.key);
@@ -323,7 +348,8 @@ export function App() {
         e.preventDefault();
         setHelpOpen((o) => !o);
       } else if (e.key === "Escape") {
-        if (listMenuOpen) setListMenuOpen(false);
+        if (folderMenuOpen) setFolderMenuOpen(false);
+        else if (listMenuOpen) setListMenuOpen(false);
         else if (filterOpen) setFilterOpen(false);
         else if (customizeOpen) setCustomizeOpen(false);
         else if (rangeModalMode) setRangeModalMode(null);
@@ -363,12 +389,13 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    chooseFolder,
+    handleChooseFolder,
     revealInExplorer,
     selectedPhoto,
     stepSelection,
     stepGroup,
     vp,
+    folderMenuOpen,
     listMenuOpen,
     filterOpen,
     customizeOpen,
@@ -473,6 +500,9 @@ export function App() {
       <TopBar
         folderName={studio?.folderName ?? "NFView"}
         folderPath={studio?.folder ?? ""}
+        recentFolders={studio?.recentFolders ?? []}
+        folderMenuOpen={folderMenuOpen}
+        onFolderMenuOpenChange={setFolderMenuOpen}
         busy={studio?.busy ?? false}
         scanDone={studio?.scanDone ?? 0}
         scanTotal={studio?.scanTotal ?? 0}
@@ -493,7 +523,10 @@ export function App() {
         editorLabel={editorLabel}
         editorPathHint={settings.editor_path || studio?.detectedEditor || ""}
         openingEditor={openingEditor}
-        onChooseFolder={chooseFolder}
+        onChooseFolder={handleChooseFolder}
+        onOpenFolderByPath={handleOpenFolderByPath}
+        onRemoveRecentFolder={removeRecentFolder}
+        onClearRecentFolders={clearRecentFolders}
         onRescan={() => rescan(false)}
         onCancelScan={cancelScan}
         onViewModeChange={vp.setViewMode}
@@ -517,6 +550,8 @@ export function App() {
         <LeftPanel
           open={vp.leftOpen}
           pinned={vp.leftPinned}
+          currentFolder={studio?.folder ?? ""}
+          recentFolders={studio?.recentFolders ?? []}
           keepPercent={studio?.keepPercent ?? 60}
           recommendedCount={recommendedCount}
           totalCount={photos.length}
@@ -552,6 +587,10 @@ export function App() {
           onTogglePin={vp.toggleLeftPin}
           onCollapse={() => vp.setLeftOpen(false)}
           onExpand={() => vp.setLeftOpen(true)}
+          onChooseFolder={handleChooseFolder}
+          onOpenFolderByPath={handleOpenFolderByPath}
+          onRemoveRecentFolder={removeRecentFolder}
+          onClearRecentFolders={clearRecentFolders}
           onKeepPercentChange={setKeepPercent}
           onModeChange={setMode}
           onCollectionChange={setCollection}

@@ -1,10 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Crosshair,
+  FolderOpen,
   Grid,
   Hand,
   Pin,
@@ -15,12 +16,15 @@ import {
   SplitSquareHorizontal,
   SunMedium,
 } from "lucide-react";
-import type { SortBy, SortOrder, ToolMode } from "../types/nfview";
+import type { RecentFolderItem, SortBy, SortOrder, ToolMode } from "../types/nfview";
 import { FilterControlsSection } from "./FilterControlsSection";
+import { FolderNavigator } from "./FolderNavigator";
 
 export interface LeftPanelProps {
   readonly open: boolean;
   readonly pinned: boolean;
+  readonly currentFolder: string;
+  readonly recentFolders: RecentFolderItem[];
   readonly keepPercent: number;
   readonly recommendedCount: number;
   readonly totalCount: number;
@@ -56,6 +60,10 @@ export interface LeftPanelProps {
   readonly onTogglePin: () => void;
   readonly onCollapse: () => void;
   readonly onExpand: () => void;
+  readonly onChooseFolder: () => void;
+  readonly onOpenFolderByPath: (path: string) => Promise<boolean> | void;
+  readonly onRemoveRecentFolder: (path: string) => void;
+  readonly onClearRecentFolders: () => void;
   readonly onKeepPercentChange: (pct: number) => void;
   readonly onModeChange: (mode: "sharpness" | "stacking") => void;
   readonly onCollectionChange: (val: string) => void;
@@ -87,6 +95,8 @@ export interface LeftPanelProps {
 export const LeftPanel: React.FC<LeftPanelProps> = ({
   open,
   pinned,
+  currentFolder,
+  recentFolders,
   keepPercent,
   recommendedCount,
   totalCount,
@@ -122,6 +132,10 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   onTogglePin,
   onCollapse,
   onExpand,
+  onChooseFolder,
+  onOpenFolderByPath,
+  onRemoveRecentFolder,
+  onClearRecentFolders,
   onKeepPercentChange,
   onModeChange,
   onCollectionChange,
@@ -149,6 +163,26 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   onOpenCustomize,
   onToggleFilmstrip,
 }) => {
+  const [foldersExpanded, setFoldersExpanded] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("nfview.leftFoldersOpen") !== "0";
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleFoldersExpanded = () => {
+    setFoldersExpanded((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("nfview.leftFoldersOpen", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   if (!open) {
     return (
       <button
@@ -195,6 +229,45 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
+      </div>
+
+      {/* 0. Collapsible Recent Folders & In-App Folder Explorer */}
+      <div className="rounded-xl bg-surface-container-lowest/55 p-3 space-y-2.5">
+        <button
+          type="button"
+          onClick={toggleFoldersExpanded}
+          aria-expanded={foldersExpanded}
+          className="w-full flex items-center justify-between text-[11px] font-semibold tracking-wider text-on-surface-variant hover:text-on-surface transition-colors"
+        >
+          <span className="flex items-center gap-1.5">
+            <FolderOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>FOLDERS</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            {recentFolders.length > 0 && (
+              <span className="font-mono tabular-nums text-[11px] text-primary font-medium">
+                {recentFolders.length}
+              </span>
+            )}
+            {foldersExpanded ? (
+              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+          </span>
+        </button>
+
+        {foldersExpanded && (
+          <FolderNavigator
+            variant="sidebar"
+            currentFolder={currentFolder}
+            recentFolders={recentFolders}
+            onOpenFolder={onOpenFolderByPath}
+            onChooseNativeFolder={onChooseFolder}
+            onRemoveRecent={onRemoveRecentFolder}
+            onClearRecent={onClearRecentFolders}
+          />
+        )}
       </div>
 
       {/* 1. Sharpness Cutoff & Ranking Mode */}

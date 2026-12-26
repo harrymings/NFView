@@ -14,11 +14,15 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import type { ViewMode } from "../types/nfview";
+import type { RecentFolderItem, ViewMode } from "../types/nfview";
+import { FolderNavigator } from "./FolderNavigator";
 
 export interface TopBarProps {
   readonly folderName: string;
   readonly folderPath: string;
+  readonly recentFolders: RecentFolderItem[];
+  readonly folderMenuOpen: boolean;
+  readonly onFolderMenuOpenChange: (open: boolean) => void;
   readonly busy: boolean;
   readonly scanDone: number;
   readonly scanTotal: number;
@@ -40,6 +44,9 @@ export interface TopBarProps {
   readonly editorPathHint: string;
   readonly openingEditor?: boolean;
   readonly onChooseFolder: () => void;
+  readonly onOpenFolderByPath: (path: string) => Promise<boolean> | void;
+  readonly onRemoveRecentFolder: (path: string) => void;
+  readonly onClearRecentFolders: () => void;
   readonly onRescan: () => void;
   readonly onCancelScan: () => void;
   readonly onViewModeChange: (mode: ViewMode) => void;
@@ -56,6 +63,9 @@ export interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   folderName,
   folderPath,
+  recentFolders,
+  folderMenuOpen,
+  onFolderMenuOpenChange,
   busy,
   scanDone,
   scanTotal,
@@ -77,6 +87,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   editorPathHint,
   openingEditor = false,
   onChooseFolder,
+  onOpenFolderByPath,
+  onRemoveRecentFolder,
+  onClearRecentFolders,
   onRescan,
   onCancelScan,
   onViewModeChange,
@@ -91,8 +104,30 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const [newListName, setNewListName] = useState("");
   const [creatingList, setCreatingList] = useState(false);
+  const folderMenuRef = useRef<HTMLDivElement | null>(null);
   const listMenuRef = useRef<HTMLDivElement | null>(null);
   const newListInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!folderMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (folderMenuRef.current && !folderMenuRef.current.contains(e.target as Node)) {
+        onFolderMenuOpenChange(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onFolderMenuOpenChange(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [folderMenuOpen, onFolderMenuOpenChange]);
 
   useEffect(() => {
     if (!listMenuOpen) return;
@@ -152,22 +187,54 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onChooseFolder}
-          disabled={busy}
-          title={folderPath || "Choose photo folder (Ctrl+O)"}
-          className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full bg-surface-bright/40 hover:bg-surface-bright/65 text-on-surface text-xs font-medium transition-[transform,background-color,color,opacity] duration-200 ease-studio active:scale-95 disabled:opacity-50 max-w-[140px] sm:max-w-[200px] lg:max-w-[240px]"
-        >
-          <FolderOpen className="w-3.5 h-3.5 text-on-surface-variant shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            {folderName || "Open folder…"} ·{" "}
-            <span className="tabular-nums text-on-surface-variant">
-              {busy ? `${scanDone}/${Math.max(scanTotal, totalCount)}` : `${totalCount} files`}
+        <div ref={folderMenuRef} className="relative min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              onListMenuOpenChange(false);
+              onFolderMenuOpenChange(!folderMenuOpen);
+            }}
+            aria-expanded={folderMenuOpen}
+            aria-haspopup="dialog"
+            title={folderPath ? `${folderPath} · Click for Recent & Explorer (Ctrl+O for OS dialog)` : "Switch folder (Recent & Explorer)"}
+            className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full text-on-surface text-xs font-medium transition-[transform,background-color,color,opacity] duration-200 ease-studio active:scale-95 max-w-[140px] sm:max-w-[200px] lg:max-w-[240px] ${
+              folderMenuOpen
+                ? "bg-primary/20 text-primary"
+                : "bg-surface-bright/40 hover:bg-surface-bright/65"
+            }`}
+          >
+            <FolderOpen className={`w-3.5 h-3.5 shrink-0 ${folderMenuOpen ? "text-primary" : "text-on-surface-variant"}`} aria-hidden="true" />
+            <span className="truncate">
+              {folderName || "Open folder…"} ·{" "}
+              <span className="tabular-nums text-on-surface-variant">
+                {busy ? `${scanDone}/${Math.max(scanTotal, totalCount)}` : `${totalCount} files`}
+              </span>
             </span>
-          </span>
-          <ChevronDown className="w-3.5 h-3.5 text-on-surface-variant shrink-0" aria-hidden="true" />
-        </button>
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${folderMenuOpen ? "rotate-180 text-primary" : "text-on-surface-variant"}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {folderMenuOpen && (
+            <div
+              role="dialog"
+              aria-label="Recent folders and folder explorer"
+              className="absolute left-0 top-full mt-2.5 w-[320px] sm:w-[360px] rounded-2xl bg-surface-container-high/95 liquid-glass p-3.5 shadow-2xl border border-white/[0.09] z-50 overscroll-contain"
+            >
+              <FolderNavigator
+                variant="popover"
+                currentFolder={folderPath}
+                recentFolders={recentFolders}
+                onOpenFolder={onOpenFolderByPath}
+                onChooseNativeFolder={onChooseFolder}
+                onRemoveRecent={onRemoveRecentFolder}
+                onClearRecent={onClearRecentFolders}
+                onAfterSelect={() => onFolderMenuOpenChange(false)}
+              />
+            </div>
+          )}
+        </div>
 
         {busy ? (
           <button
@@ -244,7 +311,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div ref={listMenuRef} className="relative">
           <button
             type="button"
-            onClick={() => onListMenuOpenChange(!listMenuOpen)}
+            onClick={() => {
+              onFolderMenuOpenChange(false);
+              onListMenuOpenChange(!listMenuOpen);
+            }}
             disabled={!hasSelection}
             aria-label="Add photo to a collection"
             aria-expanded={listMenuOpen}

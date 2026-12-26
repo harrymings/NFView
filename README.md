@@ -57,6 +57,7 @@ Pin a reference shot (`C`) and drag the center split divider to compare sharpnes
 - **Safe Culling & Export**: Atomic `.part` copy export preserves subfolder structure when exporting from a folder, optionally copies `.xmp`/`.pp3`/`.dop` sidecars (or **Export images only**), optionally writes directly into an existing folder without creating a subfolder, registers export destinations centrally in `%LOCALAPPDATA%\NFView\exports.json` (no `.nfview-output` files cluttering exports), and uses the OS Recycle Bin for deletions. Auto-detects Photoshop and reveals files directly in Windows Explorer (`Ctrl+E`).
 - **Flexible Export**: Export recommended photos, Favourites, or any universal custom list. The export dialog shows photo counts across sources and supports **Create new subfolder** (toggleable for direct export) and **Export images only** (skip sidecars and reports). Favourites and custom lists can be exported while a folder scan finishes; recommended photos are available once scoring completes.
 - **Favourites & Universal Custom Lists**: Custom lists are stored globally in `%LOCALAPPDATA%\NFView\collections.json` so your lists stay available across every folder you open. Use the star (`M`) in the top bar to create a list and add the current photo in one step, or toggle membership on any existing list. Star badges on thumbnails show list membership at a glance.
+- **Recently Opened Folders & In-App Folder Explorer**: Switch between recently opened shoots or browse drives (`C:`, `D:`, `E:`, …), clickable breadcrumbs, and immediate subfolders in one click directly from the **TopBar folder pill** or the collapsible **FOLDERS** card in the Left Panel—no need to repeatedly open the Windows folder dialog (`Ctrl+O` remains available anytime).
 
 ## Run the Windows Beta
 
@@ -114,6 +115,7 @@ The main viewer uses a native-size camera JPEG when it matches the RAW sensor di
 All NFView app data lives centrally in `%LOCALAPPDATA%\NFView\` — your photo folders and export destinations stay completely free of `.image-screener-*` or `.nfview-output` files:
 
 - `settings.json`: App-wide preferences and last opened folder.
+- `recent_folders.json`: Recently opened folder history (auto-seeded and deduplicated).
 - `collections.json`: Universal custom lists shared across all folders.
 - `exports.json`: Registry of exported folders so recursive scans skip them without adding marker files.
 - `folders/<hash>/`: Per-folder score cache (`scores.json`), capture dates (`dates.json`), folder settings (`settings.json`), and review state (`review.json`: Favourites, Rejects, Locks, Rotations).

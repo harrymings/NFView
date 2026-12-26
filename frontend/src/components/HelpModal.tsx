@@ -21,7 +21,8 @@ const SHORTCUTS: Array<[string, string]> = [
   ["+ / − / 0", "Zoom in / Zoom out / Fit photo"],
   ["Drag ↘ / Drag ↖", "Box zoom in / Drag out to zoom out (or Alt+Drag)"],
   ["Delete", "Move unlocked selected original to Recycle Bin"],
-  ["Ctrl+O / S / Esc", "Open folder / Rescan / Clear selection & close modals"],
+  ["Ctrl+O / S / Esc", "OS folder dialog / Rescan / Close popovers & modals"],
+  ["Folder Pill / Left Panel", "Switch recent folders or browse drives in-app"],
 ];
 
 export const HelpModal: React.FC<HelpModalProps> = ({ open, onClose }) => {

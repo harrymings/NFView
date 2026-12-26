@@ -34,15 +34,20 @@ from nfview.resources import CONFIG_FILENAME, SUPPORTED_EXTENSIONS
 from nfview.scanning import discover_images, scan_folder
 from nfview.storage import (
     canonical_path,
+    clear_recent_folders,
     folder_dates_path,
     folder_review_path,
     folder_settings_path,
     folder_thumbs_dir,
+    list_directory_browser,
+    load_recent_folders,
     load_universal_lists,
     migrate_legacy_folder_files,
     norm_key,
     read_json_dict,
+    record_recent_folder,
     remove_photo_from_universal_lists,
+    remove_recent_folder,
     save_universal_lists,
     studio_profile_dir,
     write_json_atomic,
@@ -176,6 +181,8 @@ class StudioState:
         migrate_legacy_folder_files(self.source)
         self._load_folder_config()
         self._load_review_state()
+        if self.source.is_dir():
+            record_recent_folder(self.source)
 
     def photo_key(self, path: Path) -> str:
         try:
@@ -407,6 +414,7 @@ class StudioState:
         self._load_folder_config()
         self._load_review_state()
         self._save_settings()
+        record_recent_folder(resolved)
         self.start_scan(force=False)
 
     def set_keep_percent(self, value: float) -> None:
@@ -615,6 +623,7 @@ class StudioState:
             }
 
     def state_payload(self) -> dict[str, Any]:
+        recent_folders = load_recent_folders()
         with self.lock:
             cutoff_val = None if self.cutoff == float("inf") else self.cutoff
             photos = []
@@ -656,6 +665,7 @@ class StudioState:
                 "detectedEditor": self._detected_editor,
                 "settings": self.get_overlay_settings(),
                 "review": self.review_payload(),
+                "recentFolders": recent_folders,
                 "photos": photos,
             }
 
@@ -991,6 +1001,10 @@ def create_server(
                 if route == "/api/details":
                     self._send_json(HTTPStatus.OK, state.get_details(key))
                     return
+                if route == "/api/fs/list":
+                    raw_path = qs.get("path", [""])[0]
+                    self._send_json(HTTPStatus.OK, list_directory_browser(raw_path or None, state.source))
+                    return
                 if route in ("/favicon.ico", "/NFView.png"):
                     asset_name = "NFView.ico" if route == "/favicon.ico" else "NFView.png"
                     mime = "image/x-icon" if route == "/favicon.ico" else "image/png"
@@ -1076,6 +1090,13 @@ def create_server(
                 if route == "/api/folder/open":
                     state.open_folder(Path(str(body.get("path", ""))))
                     self._send_json(HTTPStatus.OK, state.state_payload())
+                    return
+                if route == "/api/folder/recent/remove":
+                    if body.get("clearAll"):
+                        updated_recent = clear_recent_folders(keep_folder=state.source)
+                    else:
+                        updated_recent = remove_recent_folder(str(body.get("path", "")))
+                    self._send_json(HTTPStatus.OK, {"recentFolders": updated_recent})
                     return
                 if route == "/api/choose-directory":
                     initial = Path(str(body.get("initialDir", state.source.parent)))

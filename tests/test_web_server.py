@@ -460,6 +460,56 @@ class WebServerTests(unittest.TestCase):
             self.assertEqual(summary["copied"], 2)
             self.assertEqual(sorted(p.name for p in export_dir.iterdir()), ["DSC_0001.jpg", "OTHER_0099.jpg"])
 
+    def test_recent_folders_and_directory_explorer(self):
+        from urllib.parse import quote
+
+        code, _, raw_state = self._get("/api/state")
+        self.assertEqual(code, 200)
+        initial_state = json.loads(raw_state.decode("utf-8"))
+        self.assertTrue(initial_state["recentFolders"])
+        self.assertEqual(initial_state["recentFolders"][0]["path"], str(self.root.resolve()))
+
+        with tempfile.TemporaryDirectory() as parent_tmp:
+            parent_dir = Path(parent_tmp).resolve()
+            shoot_040 = parent_dir / "shoot_040"
+            shoot_044 = parent_dir / "shoot_044"
+            nested_raw = shoot_044 / "raw"
+            hidden_dir = parent_dir / ".secret"
+            shoot_040.mkdir()
+            nested_raw.mkdir(parents=True)
+            hidden_dir.mkdir()
+            _sample_jpg(parent_dir / "cover.jpg", 12)
+            _sample_jpg(shoot_044 / "DSC_0440.jpg", 55)
+
+            code, _, raw_list = self._get(f"/api/fs/list?path={quote(str(parent_dir), safe='')}")
+            self.assertEqual(code, 200)
+            listing = json.loads(raw_list.decode("utf-8"))
+            self.assertEqual([d["name"] for d in listing["folders"]], ["shoot_040", "shoot_044"])
+            self.assertEqual(listing["directPhotoCount"], 1)
+            self.assertTrue(listing["breadcrumbs"])
+            self.assertTrue(listing["drives"])
+            self.assertEqual(listing["breadcrumbs"][-1]["path"], str(parent_dir))
+
+            code, opened = self._post("/api/folder/open", {"path": str(shoot_044)})
+            self.assertEqual(code, 200)
+            for _ in range(50):
+                if not self.state.busy and len(self.state.results) == 1:
+                    break
+                threading.Event().wait(0.05)
+            recent_paths = [item["path"] for item in opened["recentFolders"]]
+            self.assertEqual(recent_paths[0], str(shoot_044))
+            self.assertEqual(recent_paths[1], str(self.root.resolve()))
+            self.assertEqual(sorted(p.name for p in shoot_044.iterdir()), ["DSC_0440.jpg", "raw"])
+
+            code, removed = self._post("/api/folder/recent/remove", {"path": str(self.root)})
+            self.assertEqual(code, 200)
+            remaining_paths = [item["path"] for item in removed["recentFolders"]]
+            self.assertEqual(remaining_paths, [str(shoot_044)])
+
+            code, cleared = self._post("/api/folder/recent/remove", {"clearAll": True})
+            self.assertEqual(code, 200)
+            self.assertEqual([item["path"] for item in cleared["recentFolders"]], [str(shoot_044)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -172,9 +172,50 @@ export function useStudioState() {
         detailsCacheRef.current.clear();
         setStudio(res.state);
         setSelectedKey(res.state.photos[0]?.key ?? null);
+        return true;
       }
+      return false;
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not open folder.", "error");
+      return false;
+    }
+  }, [notify]);
+
+  const openFolderByPath = useCallback(
+    async (path: string): Promise<boolean> => {
+      try {
+        const next = await studioApi.openFolder(path);
+        detailsCacheRef.current.clear();
+        setStudio(next);
+        setSelectedKey(next.photos[0]?.key ?? null);
+        notify(`Opened ${next.folderName}`, "info");
+        return true;
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Could not open folder.", "error");
+        return false;
+      }
+    },
+    [notify]
+  );
+
+  const removeRecentFolder = useCallback(
+    async (path: string) => {
+      try {
+        const res = await studioApi.removeRecentFolder(path);
+        setStudio((prev) => (prev ? { ...prev, recentFolders: res.recentFolders } : prev));
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Could not update recent folders.", "error");
+      }
+    },
+    [notify]
+  );
+
+  const clearRecentFolders = useCallback(async () => {
+    try {
+      const res = await studioApi.clearRecentFolders();
+      setStudio((prev) => (prev ? { ...prev, recentFolders: res.recentFolders } : prev));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not clear recent folders.", "error");
     }
   }, [notify]);
 
@@ -349,6 +390,9 @@ export function useStudioState() {
     refreshState,
     preloadNeighbor,
     chooseFolder,
+    openFolderByPath,
+    removeRecentFolder,
+    clearRecentFolders,
     rescan,
     cancelScan,
     setKeepPercent,
