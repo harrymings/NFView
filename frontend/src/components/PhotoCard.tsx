@@ -34,6 +34,7 @@ const PhotoCardInner: React.FC<PhotoCardProps> = ({
 
   return (
     <button
+      data-grid-key={photo.key}
       type="button"
       onClick={() => onSelect(photo.key)}
       onDoubleClick={() => onDoubleClick(photo.key)}

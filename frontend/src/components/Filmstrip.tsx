@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, Star } from "lucide-react";
 import { thumbUrl } from "../api/client";
 import type { BurstRow } from "../hooks/useBurstGroups";
@@ -121,12 +121,15 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   onResetFilters,
 }) => {
   const ribbonRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLElement | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const didHoldScrollRef = useRef(false);
   const prevFilterKeyRef = useRef(filterKey);
   const prevShowFilmstripRef = useRef(showFilmstrip);
+  const prevGridViewModeRef = useRef<ViewMode>(viewMode);
+  const prevGridFilterKeyRef = useRef(filterKey);
   const photosRef = useRef(photos);
   photosRef.current = photos;
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -289,6 +292,26 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [selectedKey, viewMode, showFilmstrip, filterKey, shouldVirtualize, updateScrollButtons]);
 
+  useLayoutEffect(() => {
+    const enteredGrid = prevGridViewModeRef.current !== "grid" && viewMode === "grid";
+    const filterChangedInGrid = viewMode === "grid" && prevGridFilterKeyRef.current !== filterKey;
+    prevGridViewModeRef.current = viewMode;
+    prevGridFilterKeyRef.current = filterKey;
+
+    if ((!enteredGrid && !filterChangedInGrid) || !selectedKey || !gridRef.current) return;
+    const centerSelectedCard = () => {
+      const container = gridRef.current;
+      if (!container) return;
+      const el = container.querySelector(`[data-grid-key="${CSS.escape(selectedKey)}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
+      }
+    };
+    centerSelectedCard();
+    const rafId = window.requestAnimationFrame(centerSelectedCard);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [viewMode, filterKey, selectedKey]);
+
   const renderRibbonThumb = (photo: PhotoItem, marginRight?: number) => (
     <RibbonThumb
       key={photo.key}
@@ -403,7 +426,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
     }
 
     return (
-      <section className="fixed inset-0 z-20 bg-surface-container-lowest pt-20 pb-8 px-8 overflow-y-auto glass-scroll">
+      <section ref={gridRef} className="fixed inset-0 z-20 bg-surface-container-lowest pt-20 pb-8 px-8 overflow-y-auto glass-scroll">
         {gridBody}
       </section>
     );
