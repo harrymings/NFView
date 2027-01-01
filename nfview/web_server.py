@@ -31,7 +31,7 @@ from nfview.metadata import format_metadata_text, read_capture_timestamp, read_p
 from nfview.models import ImageScore
 from nfview.platform import find_photoshop, open_in_editor, open_in_photoshop, read_launch_config, reveal_in_explorer, write_launch_config
 from nfview.resources import CONFIG_FILENAME, SUPPORTED_EXTENSIONS
-from nfview.scanning import discover_images, scan_folder
+from nfview.scanning import discover_images, load_score_cache, scan_folder
 from nfview.storage import (
     canonical_path,
     clear_recent_folders,
@@ -64,6 +64,7 @@ DEFAULT_OVERLAY_SETTINGS: dict[str, Any] = {
     "grid_color": "#d4d4d4",
     "custom_guides": [],
     "editor_path": "",
+    "auto_scan": True,
 }
 
 
@@ -336,12 +337,68 @@ class StudioState:
             except Exception as exc:
                 with self.lock:
                     if token == self.scan_token:
-                        self.results = [r for r in self.results if not r.pending]
-                        self.recompute_cutoff_locked()
-                        self.busy = False
-                        self.status_message = f"Ready ({exc})" if cancel_event.is_set() else f"Error: {exc}"
+                        if cancel_event.is_set():
+                            # Keep all discovered photos browsable instead of dropping unscored ones
+                            self.recompute_cutoff_locked()
+                            self.busy = False
+                            self.status_message = "Ready (scan stopped)"
+                        else:
+                            self.results = [r for r in self.results if not r.pending]
+                            self.recompute_cutoff_locked()
+                            self.busy = False
+                            self.status_message = f"Error: {exc}"
 
         threading.Thread(target=scan_worker, daemon=True).start()
+
+    def load_folder_fast(self) -> None:
+        """Load all discovered photos immediately without running background sharpness scoring."""
+        with self.lock:
+            self.cancel_event.set()
+            self.busy = False
+            self.scan_token += 1
+            self.dates_token += 1
+            dates_tok = self.dates_token
+            source = self.source
+            mode = self.mode
+            reference = self.reference_path
+
+        paths = discover_images(source)
+        cached_entries = load_score_cache(source)
+        mtimes: dict[Path, float] = {}
+        results: list[ImageScore] = []
+        scored_count = 0
+        ref_str = str(reference) if reference else ""
+        for path in paths:
+            try:
+                st = path.stat()
+                mtimes[path] = st.st_mtime
+                rel_key = str(path.relative_to(source))
+                cached = cached_entries.get(rel_key)
+                if (
+                    cached
+                    and cached.get("size") == st.st_size
+                    and cached.get("modified_ns") == st.st_mtime_ns
+                    and cached.get("mode") == mode
+                    and (mode != "stacking" or cached.get("reference") == ref_str)
+                ):
+                    results.append(ImageScore(path, float(cached.get("score", 0)), str(cached.get("error", ""))))
+                    scored_count += 1
+                    continue
+            except OSError:
+                mtimes[path] = 0.0
+            results.append(ImageScore(path, float("-inf")))
+
+        with self.lock:
+            if self.source != source or self.closed:
+                return
+            self.results = results
+            self.initial_mtimes = mtimes
+            self.scan_done = scored_count
+            self.scan_total = len(paths)
+            self.recompute_cutoff_locked()
+            self.busy = False
+            self.status_message = "Ready"
+        threading.Thread(target=self._load_dates_worker, args=(dates_tok, paths), daemon=True).start()
 
     def _load_dates_worker(self, token: int, paths: list[Path]) -> None:
         dates_file = folder_dates_path(self.source)
@@ -415,7 +472,10 @@ class StudioState:
         self._load_review_state()
         self._save_settings()
         record_recent_folder(resolved)
-        self.start_scan(force=False)
+        if self.get_overlay_settings().get("auto_scan", True):
+            self.start_scan(force=False)
+        else:
+            self.load_folder_fast()
 
     def set_keep_percent(self, value: float) -> None:
         if not (0 < value <= 100):
@@ -471,6 +531,11 @@ class StudioState:
                 self.settings["custom_guides"] = cleaned
             if "editor_path" in patch:
                 self._detected_editor = str(find_photoshop() or "")
+            if "auto_scan" in patch:
+                enabled = bool(patch["auto_scan"])
+                self.settings["auto_scan"] = enabled
+                if not enabled and self.busy:
+                    self.cancel_event.set()
         self._save_settings()
         return self.get_overlay_settings()
 
@@ -485,6 +550,7 @@ class StudioState:
                 "grid_color": str(self.settings.get("grid_color", "#d4d4d4")),
                 "custom_guides": list(self.settings.get("custom_guides", [])),
                 "editor_path": str(self.settings.get("editor_path", "")),
+                "auto_scan": bool(self.settings.get("auto_scan", True)),
             }
 
     def _universal_lists_view(self) -> tuple[dict[str, list[str]], dict[str, int]]:
@@ -641,7 +707,7 @@ class StudioState:
                         "key": key,
                         "name": r.path.name,
                         "score": None if (r.score == float("-inf") or r.error) else float(r.score),
-                        "scoreLabel": r.score_label,
+                        "scoreLabel": "" if (r.pending and not self.busy) else r.score_label,
                         "pending": bool(r.pending),
                         "error": r.error or "",
                         "recommended": bool((not r.error) and cutoff_val is not None and r.score >= cutoff_val),
@@ -1281,7 +1347,10 @@ def launch_studio_app(
 ) -> int:
     """Run the Obsidian Studio web server and open a standalone app window."""
     state = StudioState(source, keep_percent, mode, reference_path, initial_photo)
-    state.start_scan(force=False)
+    if state.get_overlay_settings().get("auto_scan", True):
+        state.start_scan(force=False)
+    else:
+        state.load_folder_fast()
     shutdown_event = threading.Event()
 
     dialog_queue: queue.Queue[

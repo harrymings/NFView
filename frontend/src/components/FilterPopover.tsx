@@ -10,6 +10,7 @@ export interface FilterPopoverProps {
   readonly totalCount: number;
   readonly shownCount: number;
   readonly busy: boolean;
+  readonly autoScan: boolean;
   readonly collection: string;
   readonly collectionOptions: string[];
   readonly collectionLabels?: Record<string, string>;
@@ -28,6 +29,8 @@ export interface FilterPopoverProps {
   readonly customListNames: string[];
   readonly photoListNames?: string[];
   readonly onKeepPercentChange: (pct: number) => void;
+  readonly onToggleAutoScan: () => void;
+  readonly onRescan: () => void;
   readonly onCollectionChange: (val: string) => void;
   readonly onDateSelect: (val: string) => void;
   readonly onTimeSelect: (val: string) => void;
@@ -53,6 +56,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
   totalCount,
   shownCount,
   busy,
+  autoScan,
   collection,
   collectionOptions,
   collectionLabels,
@@ -71,6 +75,8 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
   customListNames,
   photoListNames = [],
   onKeepPercentChange,
+  onToggleAutoScan,
+  onRescan,
   onCollectionChange,
   onDateSelect,
   onTimeSelect,
@@ -134,6 +140,36 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
           onChange={(e) => onKeepPercentChange(Number(e.target.value))}
           className="glass-slider w-full"
         />
+
+        <div className="pt-1.5 border-t border-white/[0.06] flex items-center justify-between gap-2">
+          <div>
+            <span className="block text-[11px] text-on-surface font-medium">Auto-scan sharpness on open</span>
+            <span className="block text-[11px] text-on-surface-variant">Turn off to browse folders instantly without scoring</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!autoScan && !busy && (
+              <button
+                type="button"
+                onClick={onRescan}
+                className="px-2.5 py-1 rounded-full bg-surface-bright/45 hover:bg-surface-bright/70 text-on-surface text-[11px] font-medium transition-colors"
+              >
+                Scan now
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={autoScan}
+              onClick={onToggleAutoScan}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                autoScan
+                  ? "bg-primary/20 text-primary"
+                  : "bg-surface-bright/35 text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              {autoScan ? "On" : "Off"}
+            </button>
+          </div>
+        </div>
       </div>
 
       <FilterControlsSection

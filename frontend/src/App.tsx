@@ -53,6 +53,7 @@ export function App() {
     grid_color: "#d4d4d4",
     custom_guides: [],
     editor_path: "",
+    auto_scan: true,
   };
 
   const {
@@ -559,6 +560,7 @@ export function App() {
           totalCount={photos.length}
           shownCount={filteredPhotos.length}
           busy={studio?.busy ?? false}
+          autoScan={settings.auto_scan ?? true}
           mode={studio?.mode ?? "sharpness"}
           collection={collection}
           collectionOptions={collectionOptions}
@@ -595,6 +597,8 @@ export function App() {
           onClearRecentFolders={clearRecentFolders}
           onKeepPercentChange={setKeepPercent}
           onModeChange={setMode}
+          onToggleAutoScan={() => updateSettings({ auto_scan: !(settings.auto_scan ?? true) })}
+          onRescan={() => rescan(false)}
           onCollectionChange={setCollection}
           onDateSelect={setDateFilter}
           onTimeSelect={setTimeFilter}
@@ -631,6 +635,7 @@ export function App() {
         totalCount={photos.length}
         shownCount={filteredPhotos.length}
         busy={studio?.busy ?? false}
+        autoScan={settings.auto_scan ?? true}
         collection={collection}
         collectionOptions={collectionOptions}
         collectionLabels={collectionLabels}
@@ -649,6 +654,8 @@ export function App() {
         customListNames={Object.keys(review.lists).sort()}
         photoListNames={selectedPhotoLists}
         onKeepPercentChange={setKeepPercent}
+        onToggleAutoScan={() => updateSettings({ auto_scan: !(settings.auto_scan ?? true) })}
+        onRescan={() => rescan(false)}
         onCollectionChange={setCollection}
         onDateSelect={setDateFilter}
         onTimeSelect={setTimeFilter}

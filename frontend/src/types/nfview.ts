@@ -14,6 +14,7 @@ export interface OverlaySettings {
   grid_color: string;
   custom_guides: CustomGuide[];
   editor_path: string;
+  auto_scan?: boolean;
 }
 
 export interface ReviewState {

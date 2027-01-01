@@ -30,6 +30,7 @@ export interface LeftPanelProps {
   readonly totalCount: number;
   readonly shownCount: number;
   readonly busy: boolean;
+  readonly autoScan: boolean;
   readonly mode: "sharpness" | "stacking";
   readonly collection: string;
   readonly collectionOptions: string[];
@@ -66,6 +67,8 @@ export interface LeftPanelProps {
   readonly onClearRecentFolders: () => void;
   readonly onKeepPercentChange: (pct: number) => void;
   readonly onModeChange: (mode: "sharpness" | "stacking") => void;
+  readonly onToggleAutoScan: () => void;
+  readonly onRescan: () => void;
   readonly onCollectionChange: (val: string) => void;
   readonly onDateSelect: (val: string) => void;
   readonly onTimeSelect: (val: string) => void;
@@ -102,6 +105,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   totalCount,
   shownCount,
   busy,
+  autoScan,
   mode,
   collection,
   collectionOptions,
@@ -138,6 +142,8 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
   onClearRecentFolders,
   onKeepPercentChange,
   onModeChange,
+  onToggleAutoScan,
+  onRescan,
   onCollectionChange,
   onDateSelect,
   onTimeSelect,
@@ -317,6 +323,32 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({
             Stacking
           </button>
         </div>
+
+        <div className="pt-1 border-t border-white/[0.06] flex items-center justify-between gap-2">
+          <span className="text-[11px] text-on-surface-variant">Auto-scan on open</span>
+          <button
+            type="button"
+            aria-pressed={autoScan}
+            onClick={onToggleAutoScan}
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors ${
+              autoScan
+                ? "bg-primary/20 text-primary"
+                : "bg-surface-bright/35 text-on-surface-variant hover:text-on-surface"
+            }`}
+          >
+            {autoScan ? "On" : "Off"}
+          </button>
+        </div>
+
+        {!autoScan && !busy && (
+          <button
+            type="button"
+            onClick={onRescan}
+            className="w-full py-1.5 rounded-full bg-surface-bright/40 hover:bg-surface-bright/65 text-on-surface text-[11px] font-medium transition-colors active:scale-95"
+          >
+            Scan scores now
+          </button>
+        )}
       </div>
 
       {/* 2. Shared Filter, Date, Sort, Custom Lists & Burst Groups */}

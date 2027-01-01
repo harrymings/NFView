@@ -510,6 +510,72 @@ class WebServerTests(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertEqual([item["path"] for item in cleared["recentFolders"]], [str(shoot_044)])
 
+    def test_cancel_scan_keeps_all_photos_and_auto_scan_off_skips_scoring(self):
+        # 1. Cancelling an active scan must keep all discovered photos browsable
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow_score(path):
+            started.set()
+            if not release.wait(5):
+                raise RuntimeError("timed out")
+            return 42.0
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            folder = Path(tmp_dir).resolve()
+            for i in range(4):
+                _sample_jpg(folder / f"IMG_{i:04d}.jpg", 20 + i)
+
+            with patch("nfview.scanning.sharpness_score", side_effect=slow_score):
+                code, _ = self._post("/api/folder/open", {"path": str(folder)})
+                self.assertEqual(code, 200)
+                self.assertTrue(started.wait(5))
+                code, _ = self._post("/api/scan", {"action": "cancel"})
+                self.assertEqual(code, 200)
+                release.set()
+                for _ in range(80):
+                    if not self.state.busy:
+                        break
+                    threading.Event().wait(0.05)
+
+            code, _, raw = self._get("/api/state")
+            self.assertEqual(code, 200)
+            after_cancel = json.loads(raw.decode("utf-8"))
+            self.assertFalse(after_cancel["busy"])
+            self.assertEqual(len(after_cancel["photos"]), 4)
+            pending_photos = [p for p in after_cancel["photos"] if p["pending"]]
+            self.assertTrue(len(pending_photos) >= 1)
+            for p in pending_photos:
+                self.assertEqual(p["scoreLabel"], "")
+
+            # 2. Turning auto_scan off skips background scoring when opening a folder
+            code, updated = self._post("/api/settings", {"auto_scan": False})
+            self.assertEqual(code, 200)
+            self.assertFalse(updated["settings"]["auto_scan"])
+
+            with tempfile.TemporaryDirectory() as tmp_dir_2:
+                folder_2 = Path(tmp_dir_2).resolve()
+                _sample_jpg(folder_2 / "FAST_0001.jpg", 31)
+                _sample_jpg(folder_2 / "FAST_0002.jpg", 32)
+                code, opened = self._post("/api/folder/open", {"path": str(folder_2)})
+                self.assertEqual(code, 200)
+                self.assertFalse(opened["busy"])
+                self.assertEqual(len(opened["photos"]), 2)
+                self.assertTrue(all(p["score"] is None for p in opened["photos"]))
+                self.assertTrue(all(p["scoreLabel"] == "" for p in opened["photos"]))
+
+                # Explicit manual scan still scores on demand
+                code, _ = self._post("/api/scan", {"force": False})
+                self.assertEqual(code, 200)
+                for _ in range(80):
+                    if not self.state.busy and all(not r.pending for r in self.state.results):
+                        break
+                    threading.Event().wait(0.05)
+                code, _, raw = self._get("/api/state")
+                rescanned = json.loads(raw.decode("utf-8"))
+                self.assertFalse(rescanned["busy"])
+                self.assertTrue(all(p["score"] is not None for p in rescanned["photos"]))
+
 
 if __name__ == "__main__":
     unittest.main()

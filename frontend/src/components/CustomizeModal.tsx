@@ -34,6 +34,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
   const [gridWidth, setGridWidth] = useState(settings.grid_width);
   const [guides, setGuides] = useState<CustomGuide[]>(settings.custom_guides);
   const [editorPath, setEditorPath] = useState(settings.editor_path);
+  const [autoScan, setAutoScan] = useState(settings.auto_scan ?? true);
 
   const [newX, setNewX] = useState("50");
   const [newY, setNewY] = useState("50");
@@ -51,6 +52,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
     setGridWidth(settings.grid_width);
     setGuides(settings.custom_guides);
     setEditorPath(settings.editor_path);
+    setAutoScan(settings.auto_scan ?? true);
     setGuideError("");
   }, [open, settings]);
 
@@ -328,6 +330,26 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
                 : "Photoshop not found automatically — enter path above"}
             </p>
           </div>
+
+          <div className="pt-3 border-t border-white/[0.08] space-y-1.5">
+            <div className="text-on-surface-variant font-medium">Sharpness Scanning</div>
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoScan}
+                onChange={(e) => setAutoScan(e.target.checked)}
+                className="mt-0.5 accent-primary-container w-3.5 h-3.5 rounded shrink-0"
+              />
+              <span className="space-y-0.5">
+                <span className="block text-xs text-on-surface font-medium">
+                  Auto-scan sharpness scores when opening a folder
+                </span>
+                <span className="block text-[11px] text-on-surface-variant">
+                  Turn off to browse folders instantly without CPU scoring; press S or click Rescan anytime to score.
+                </span>
+              </span>
+            </label>
+          </div>
         </div>
 
         <div className="px-6 py-3.5 border-t border-white/[0.08] flex items-center justify-end gap-2">
@@ -350,6 +372,7 @@ export const CustomizeModal: React.FC<CustomizeModalProps> = ({
                 grid_width: gridWidth,
                 custom_guides: guides,
                 editor_path: editorPath,
+                auto_scan: autoScan,
               });
               onClose();
             }}

@@ -234,10 +234,14 @@ export function useStudioState() {
   const cancelScan = useCallback(async () => {
     try {
       await studioApi.cancelScan();
+      notify("Stopped sharpness scan — all photos remain browsable", "info");
+      window.setTimeout(() => {
+        refreshState();
+      }, 180);
     } catch {
       // ignore
     }
-  }, []);
+  }, [notify, refreshState]);
 
   const setKeepPercent = useCallback(
     async (pct: number) => {
@@ -268,12 +272,21 @@ export function useStudioState() {
       try {
         const res = await studioApi.updateSettings(patch);
         setStudio((prev) => (prev ? { ...prev, settings: res.settings } : prev));
-        notify("Overlay settings saved", "info");
+        if (patch.auto_scan === false && studioRef.current?.busy) {
+          notify("Auto-scan turned off — stopping current scan", "info");
+          window.setTimeout(() => {
+            refreshState();
+          }, 200);
+        } else if (patch.auto_scan === true || patch.auto_scan === false) {
+          notify(patch.auto_scan ? "Auto-scan on open enabled" : "Auto-scan on open disabled", "info");
+        } else {
+          notify("Overlay settings saved", "info");
+        }
       } catch (err) {
         notify(err instanceof Error ? err.message : "Could not save settings.", "error");
       }
     },
-    [notify]
+    [notify, refreshState]
   );
 
   const runReviewAction = useCallback(
