@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CustomDateRange, CustomTimeRange, PhotoItem, ReviewState, SortBy, SortOrder } from "../types/nfview";
 import { formatDateYmd, formatMinutes, naturalCompare } from "../utils/geometry";
 import {
@@ -20,7 +20,13 @@ export const TIME_BUCKETS = [
   "Night (20:00–04:59)",
 ] as const;
 
-export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefined) {
+export function usePhotoFilter(
+  photos: PhotoItem[],
+  review: ReviewState | undefined,
+  options?: { busy?: boolean; folder?: string }
+) {
+  const busy = Boolean(options?.busy);
+  const folder = options?.folder ?? "";
   const [collection, setCollection] = useState<string>("All photos");
   const [dateFilter, setDateFilter] = useState<string>("All dates");
   const [timeFilter, setTimeFilter] = useState<string>("Any time");
@@ -34,6 +40,7 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
   const [burstEnabled, setBurstEnabled] = useState(false);
   const [burstThresholdSeconds, setBurstThresholdSeconds] = useState(DEFAULT_BURST_THRESHOLD_SECONDS);
   const [bestPerGroupOnly, setBestPerGroupOnly] = useState(false);
+  const [frozenOrder, setFrozenOrder] = useState<{ sig: string; keys: string[] } | null>(null);
 
   const { dateOptions, timeOptions } = useMemo(() => {
     const dayCounts = new Map<string, number>();
@@ -168,7 +175,7 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     [burstEnabled, baseFilteredPhotos, burstThresholdSeconds]
   );
 
-  const filteredPhotos = useMemo(() => {
+  const liveSortedPhotos = useMemo(() => {
     if (burstEnabled && burstRows) {
       return bestPerGroupOnly ? flattenBurstRowsBestOnly(burstRows) : flattenBurstRows(burstRows);
     }
@@ -191,6 +198,51 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
       return naturalCompare(a.name, b.name) * dir;
     });
   }, [burstEnabled, burstRows, bestPerGroupOnly, baseFilteredPhotos, sortBy, sortOrder]);
+
+  const isDynamicSort = !burstEnabled && (sortBy === "Score" || sortBy === "Capture date / time");
+  const filterSignature = `${folder}|${collection}|${dateFilter}|${timeFilter}|${sortBy}|${sortOrder}|${burstEnabled}|${burstThresholdSeconds}|${bestPerGroupOnly}`;
+  const activeFrozenKeys =
+    frozenOrder && frozenOrder.sig === filterSignature && isDynamicSort ? frozenOrder.keys : null;
+
+  const frozenOrderMap = useMemo(() => {
+    if (!activeFrozenKeys) return null;
+    const map = new Map<string, number>();
+    for (let i = 0; i < activeFrozenKeys.length; i += 1) {
+      map.set(activeFrozenKeys[i], i);
+    }
+    return map;
+  }, [activeFrozenKeys]);
+
+  const filteredPhotos = useMemo(() => {
+    if (!frozenOrderMap) return liveSortedPhotos;
+    return [...liveSortedPhotos].sort(
+      (a, b) => (frozenOrderMap.get(a.key) ?? Infinity) - (frozenOrderMap.get(b.key) ?? Infinity)
+    );
+  }, [liveSortedPhotos, frozenOrderMap]);
+
+  const hasPendingOrderUpdate = useMemo(() => {
+    if (!frozenOrderMap || liveSortedPhotos.length !== filteredPhotos.length) return false;
+    for (let i = 0; i < liveSortedPhotos.length; i += 1) {
+      if (liveSortedPhotos[i].key !== filteredPhotos[i].key) return true;
+    }
+    return false;
+  }, [frozenOrderMap, liveSortedPhotos, filteredPhotos]);
+
+  useEffect(() => {
+    if (busy && isDynamicSort && !activeFrozenKeys && liveSortedPhotos.length > 0) {
+      setFrozenOrder({ sig: filterSignature, keys: liveSortedPhotos.map((p) => p.key) });
+    } else if (!busy && activeFrozenKeys && !hasPendingOrderUpdate) {
+      setFrozenOrder(null);
+    }
+  }, [busy, isDynamicSort, activeFrozenKeys, filterSignature, liveSortedPhotos, hasPendingOrderUpdate]);
+
+  const applyLatestOrder = useCallback(() => {
+    if (busy && isDynamicSort) {
+      setFrozenOrder({ sig: filterSignature, keys: liveSortedPhotos.map((p) => p.key) });
+    } else {
+      setFrozenOrder(null);
+    }
+  }, [busy, isDynamicSort, filterSignature, liveSortedPhotos]);
 
   // Representative (first shown) photo of each burst in the displayed list,
   // in display order. Used for Shift+Arrow group navigation. When "best per
@@ -245,6 +297,9 @@ export function usePhotoFilter(photos: PhotoItem[], review: ReviewState | undefi
     burstRows,
     burstGroupStartKeys,
     filteredPhotos,
+    orderFrozen: Boolean(activeFrozenKeys),
+    hasPendingOrderUpdate,
+    applyLatestOrder,
     resetAllFilters,
   };
 }

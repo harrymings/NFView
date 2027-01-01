@@ -83,8 +83,10 @@ export function App() {
     burstRows,
     burstGroupStartKeys,
     filteredPhotos,
+    hasPendingOrderUpdate,
+    applyLatestOrder,
     resetAllFilters,
-  } = usePhotoFilter(photos, review);
+  } = usePhotoFilter(photos, review, { busy: studio?.busy ?? false, folder: studio?.folder ?? "" });
 
   const vp = useViewportControls();
   const [folderMenuOpen, setFolderMenuOpen] = useState(false);
@@ -718,6 +720,30 @@ export function App() {
         onToggleFilmstrip={vp.toggleFilmstrip}
         onResetFilters={resetAllFilters}
       />
+
+      {/* Stable Sort Order Pill (prevents cards shifting during background scan) */}
+      {hasPendingOrderUpdate && (vp.viewMode === "grid" || !toast) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 pl-3.5 pr-1.5 py-1.5 rounded-full bg-surface-container/90 liquid-glass border border-white/[0.10] shadow-xl text-[11px] font-medium text-on-surface whitespace-nowrap transition-[opacity,transform] ${
+            vp.viewMode === "grid" ? "bottom-6" : vp.showFilmstrip ? "bottom-20" : "bottom-12"
+          }`}
+        >
+          <span className="text-on-surface-variant tabular-nums">
+            {studio?.busy
+              ? `Order locked while scanning (${studio.scanDone}/${Math.max(studio.scanTotal, photos.length)})`
+              : `Scan complete · Sort by ${sortBy} ready`}
+          </span>
+          <button
+            type="button"
+            onClick={applyLatestOrder}
+            className="h-6 px-3 rounded-full bg-primary-container text-on-primary-fixed text-[11px] font-semibold hover:brightness-110 transition-[transform,filter] active:scale-95"
+          >
+            {studio?.busy ? "Re-sort now" : "Apply sort"}
+          </button>
+        </div>
+      )}
 
       {/* Toast Notification (top-center so bottom-right stays clear for Zoom Navigator / Compare card) */}
       {toast && (
